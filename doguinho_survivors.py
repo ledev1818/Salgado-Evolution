@@ -1,0 +1,1810 @@
+﻿"""
+================================================================
+  DOGUINHO SURVIVORS
+  A Vampire Survivors-style roguelite starring a runaway hotdog.
+================================================================
+ 
+CONTROLS
+  WASD / Arrow Keys ........ Move
+  ESC ...................... Pause / Quit pause
+  1, 2, 3 .................. Pick an upgrade during level-up
+  R ........................ Restart after game over
+  F ........................ Toggle fullscreen
+ 
+REQUIREMENTS
+  pip install pygame
+ 
+RUN
+  python pygame.py
+"""
+import math
+import random
+import sys
+from dataclasses import dataclass, field
+from typing import List, Tuple, Optional, Callable
+ 
+import pygame
+ 
+# ============================================================
+#  CONFIG
+# ============================================================
+WIDTH, HEIGHT = 1280, 720
+FPS = 60
+RUN_LENGTH_SEC = 30 * 60   # 30 minute run
+ 
+# Cafeteria palette
+COL_FLOOR_A   = (242, 232, 210)
+COL_FLOOR_B   = (228, 216, 188)
+COL_GROUT     = (180, 165, 140)
+COL_BUN       = (230, 180, 110)
+COL_SAUSAGE   = (200, 110, 70)
+COL_SAUSAGE_D = (160,  78, 50)
+COL_MUSTARD   = (244, 196,  48)
+COL_KETCHUP   = (210,  50,  50)
+COL_MAYO      = (250, 245, 220)
+COL_CHEESE    = (245, 210, 100)
+COL_GREEN     = (140, 200,  90)
+COL_RED       = (200,  60,  60)
+COL_BROWN     = (140,  90,  50)
+COL_DARK      = ( 40,  30,  50)
+COL_WHITE     = (250, 250, 240)
+COL_UI_BG     = ( 30,  25,  40)
+COL_UI_BORDER = (200, 180, 140)
+COL_XP        = (110, 200, 240)
+COL_HP        = (220,  60,  70)
+COL_PEPPERONI = (180,  50,  50)
+COL_SPICY     = (230,  80,  30)
+COL_CREAM     = (255, 250, 220)
+COL_COLA      = ( 60,  35,  20)
+COL_HONEY     = (220, 170,  60)
+COL_MOLD      = (110, 140,  70)
+ 
+# ============================================================
+#  MATH HELPERS
+# ============================================================
+def vlen(x, y): return math.hypot(x, y)
+ 
+def vnorm(x, y):
+    l = math.hypot(x, y)
+    if l == 0: return 0.0, 0.0
+    return x / l, y / l
+ 
+def lerp(a, b, t): return a + (b - a) * t
+ 
+def clamp(v, lo, hi): return max(lo, min(hi, v))
+ 
+ 
+# ============================================================
+#  EFFECTS
+# ============================================================
+class Particle:
+    __slots__ = ("x","y","vx","vy","life","max_life","color","size","grow","fade")
+    def __init__(self, x, y, vx, vy, life, color, size=3, grow=0.0, fade=True):
+        self.x = x; self.y = y; self.vx = vx; self.vy = vy
+        self.life = life; self.max_life = life
+        self.color = color; self.size = size
+        self.grow = grow; self.fade = fade
+    def update(self, dt):
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.vx *= 0.92
+        self.vy *= 0.92
+        self.size = max(0.5, self.size + self.grow * dt)
+        self.life -= dt
+    @property
+    def dead(self): return self.life <= 0
+    def draw(self, surf, cam):
+        r = max(1, int(self.size))
+        x = int(self.x - cam[0]); y = int(self.y - cam[1])
+        if x < -20 or x > WIDTH+20 or y < -20 or y > HEIGHT+20: return
+        if self.fade:
+            t = clamp(self.life / self.max_life, 0, 1)
+            c = (int(self.color[0]*t + COL_FLOOR_A[0]*(1-t)*0.0),
+                 int(self.color[1]*t + COL_FLOOR_A[1]*(1-t)*0.0),
+                 int(self.color[2]*t + COL_FLOOR_A[2]*(1-t)*0.0))
+        else:
+            c = self.color
+        pygame.draw.circle(surf, c, (x, y), r)
+ 
+ 
+class FloatingText:
+    def __init__(self, x, y, text, color=(255,255,255), life=0.6, size=16):
+        self.x=x; self.y=y; self.text=text; self.color=color
+        self.life=life; self.max_life=life; self.size=size
+        self.vy = -50
+    def update(self, dt):
+        self.y += self.vy * dt
+        self.vy *= 0.96
+        self.life -= dt
+    @property
+    def dead(self): return self.life <= 0
+ 
+ 
+# ============================================================
+#  XP GEMS / PICKUPS
+# ============================================================
+class XPGem:
+    def __init__(self, x, y, value=1):
+        self.x=x; self.y=y; self.value=value
+        ang = random.uniform(0, math.tau)
+        spd = random.uniform(60, 140)
+        self.vx = math.cos(ang)*spd; self.vy = math.sin(ang)*spd
+        self.collected = False
+        self.bob = random.random() * 6.28
+        self.color = COL_XP if value <= 2 else (180,140,240)
+    def update(self, dt, player):
+        self.bob += dt * 5
+        self.vx *= 0.9; self.vy *= 0.9
+        self.x += self.vx * dt; self.y += self.vy * dt
+        dx, dy = player.x - self.x, player.y - self.y
+        d = math.hypot(dx, dy)
+        if d < player.pickup_radius:
+            nx, ny = vnorm(dx, dy)
+            pull = 950
+            self.x += nx * pull * dt; self.y += ny * pull * dt
+        if d < player.radius + 8:
+            self.collected = True
+    def draw(self, surf, cam):
+        bob = math.sin(self.bob) * 2
+        x = int(self.x - cam[0]); y = int(self.y - cam[1] + bob)
+        pygame.draw.polygon(surf, self.color, [(x,y-7),(x+6,y),(x,y+7),(x-6,y)])
+        pygame.draw.polygon(surf, (240,250,255), [(x,y-7),(x+6,y),(x,y+7),(x-6,y)], 1)
+ 
+ 
+class HealPickup:
+    def __init__(self, x, y, amount=20):
+        self.x=x; self.y=y; self.amount=amount; self.collected=False; self.bob=0
+    def update(self, dt, player):
+        self.bob += dt*4
+        d = math.hypot(player.x-self.x, player.y-self.y)
+        if d < player.pickup_radius * 1.2:
+            nx,ny = vnorm(player.x-self.x, player.y-self.y)
+            self.x += nx*700*dt; self.y += ny*700*dt
+        if d < player.radius + 10: self.collected = True
+    def draw(self, surf, cam):
+        x = int(self.x-cam[0]); y = int(self.y-cam[1]+math.sin(self.bob)*2)
+        pygame.draw.circle(surf, COL_HP, (x,y), 8)
+        pygame.draw.circle(surf, COL_WHITE, (x,y), 8, 2)
+        pygame.draw.rect(surf, COL_WHITE, (x-1,y-4,2,8))
+        pygame.draw.rect(surf, COL_WHITE, (x-4,y-1,8,2))
+ 
+ 
+# ============================================================
+#  PROJECTILES
+# ============================================================
+class Projectile:
+    """Generic projectile with custom behavior callback."""
+    def __init__(self, x, y, vx, vy, damage, owner_tag="player",
+                 life=2.0, radius=8, color=COL_MAYO, pierce=0,
+                 on_hit=None, draw_fn=None, slow=0.0, dot=0.0, dot_dur=0.0,
+                 update_fn=None):
+        self.x=x; self.y=y; self.vx=vx; self.vy=vy
+        self.damage=damage; self.life=life; self.radius=radius
+        self.color=color; self.pierce=pierce; self.owner_tag=owner_tag
+        self.on_hit=on_hit; self.draw_fn=draw_fn; self.update_fn=update_fn
+        self.slow=slow; self.dot=dot; self.dot_dur=dot_dur
+        self.dead=False
+        self.hit_ids = set()
+        self.angle = math.atan2(vy, vx)
+        self.t = 0.0
+ 
+    def update(self, dt):
+        self.t += dt
+        if self.update_fn:
+            self.update_fn(self, dt)
+        else:
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+        self.life -= dt
+        if self.life <= 0:
+            self.dead = True
+ 
+    def draw(self, surf, cam):
+        if self.draw_fn:
+            self.draw_fn(self, surf, cam)
+            return
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        pygame.draw.circle(surf, self.color, (x,y), self.radius)
+        pygame.draw.circle(surf, COL_DARK, (x,y), self.radius, 1)
+ 
+ 
+# ============================================================
+#  WEAPONS
+# ============================================================
+class Weapon:
+    name = "Weapon"
+    desc = "..."
+    max_level = 5
+    def __init__(self):
+        self.level = 1
+        self.cooldown = 1.0
+        self.timer = 0.0
+    def upgrade(self): self.level = min(self.max_level, self.level + 1)
+    def update(self, dt, game):
+        self.timer -= dt
+        if self.timer <= 0:
+            self.fire(game)
+            self.timer = self.get_cooldown()
+    def get_cooldown(self): return self.cooldown
+    def fire(self, game): pass
+ 
+ 
+class MayoGun(Weapon):
+    name = "Mayo Gun"
+    desc = "Fires creamy splashes that pop a single target."
+    def get_cooldown(self):
+        return max(0.18, 0.55 - (self.level-1)*0.07)
+    def fire(self, game):
+        t = game.find_nearest_enemy(game.player.x, game.player.y, 700)
+        if not t: return
+        dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
+        spd = 700
+        dmg = 8 + (self.level-1)*4
+        shots = 1 + (self.level-1)//3   # 1, then 2 at lvl4
+        for i in range(shots):
+            spread = (i - (shots-1)/2) * 0.2
+            ca, sa = math.cos(spread), math.sin(spread)
+            vx = (dx*ca - dy*sa) * spd
+            vy = (dx*sa + dy*ca) * spd
+            def draw_mayo(p, surf, cam):
+                x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                pygame.draw.circle(surf, COL_MAYO, (x,y), p.radius)
+                pygame.draw.circle(surf, (220,220,200), (x,y), p.radius, 1)
+                pygame.draw.circle(surf, COL_WHITE, (x-2,y-2), max(1,p.radius//3))
+            game.projectiles.append(Projectile(
+                game.player.x, game.player.y, vx, vy,
+                damage=dmg, color=COL_MAYO, radius=7, life=1.1,
+                draw_fn=draw_mayo))
+        game.play_sfx("mayo")
+ 
+ 
+class BoomerangCroissant(Weapon):
+    name = "Boomerang Croissant"
+    desc = "A flaky pastry that loops out and curves back, piercing all."
+    def get_cooldown(self):
+        return max(1.4, 2.6 - (self.level-1)*0.25)
+    def fire(self, game):
+        t = game.find_nearest_enemy(game.player.x, game.player.y, 900)
+        if t:
+            tx, ty = t.x, t.y
+        else:
+            tx, ty = game.player.x + random.choice([-1,1])*200, game.player.y
+        dx, dy = vnorm(tx - game.player.x, ty - game.player.y)
+        dmg = 14 + (self.level-1)*6
+        max_dist = 320 + (self.level-1)*40
+        spd = 480
+        def upd(p, dt):
+            # state: out then back
+            p.x += p.vx * dt; p.y += p.vy * dt
+            p.angle += dt * 14
+            # check distance from start
+            ddx = p.x - p._sx; ddy = p.y - p._sy
+            if not p._returning and math.hypot(ddx, ddy) > max_dist:
+                p._returning = True
+            if p._returning:
+                # home back toward owner
+                ox, oy = vnorm(game.player.x - p.x, game.player.y - p.y)
+                p.vx = lerp(p.vx, ox*spd, 4*dt)
+                p.vy = lerp(p.vy, oy*spd, 4*dt)
+                if math.hypot(game.player.x-p.x, game.player.y-p.y) < 30:
+                    p.dead = True
+            # re-hit enemies after small delay
+            if p._returning and not p._cleared:
+                p.hit_ids.clear()
+                p._cleared = True
+        def draw_cr(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            pts=[]
+            for k in range(8):
+                a = p.angle + k*math.pi/4
+                rr = 14 if k%2==0 else 8
+                pts.append((x+math.cos(a)*rr, y+math.sin(a)*rr))
+            pygame.draw.polygon(surf, COL_BUN, pts)
+            pygame.draw.polygon(surf, COL_BROWN, pts, 2)
+        p = Projectile(
+            game.player.x, game.player.y, dx*spd, dy*spd,
+            damage=dmg, life=4.0, radius=16, pierce=999,
+            update_fn=upd, draw_fn=draw_cr)
+        p._sx = game.player.x; p._sy = game.player.y
+        p._returning = False; p._cleared = False
+        game.projectiles.append(p)
+ 
+ 
+class CreamCheese(Weapon):
+    name = "Cream Cheese"
+    desc = "Spreads sticky chunks that slow enemies who touch them."
+    def get_cooldown(self):
+        return max(1.4, 2.2 - (self.level-1)*0.15)
+    def fire(self, game):
+        # Lob 2-4 globs in a ring around the player
+        n = 2 + self.level // 2
+        dmg = 4 + (self.level-1)*2
+        for i in range(n):
+            a = random.uniform(0, math.tau)
+            dist = random.uniform(80, 220)
+            tx = game.player.x + math.cos(a)*dist
+            ty = game.player.y + math.sin(a)*dist
+            self._spawn_glob(game, tx, ty, dmg)
+    def _spawn_glob(self, game, tx, ty, dmg):
+        # Arc projectile that lands and becomes a slow puddle
+        sx, sy = game.player.x, game.player.y
+        flight = 0.45
+        vx = (tx-sx)/flight; vy = (ty-sy)/flight
+        def upd(p, dt):
+            p.x += p.vx*dt; p.y += p.vy*dt
+            p._t += dt
+            if p._t >= flight and not p._landed:
+                p._landed = True
+                p.vx = p.vy = 0
+                p.life = 4.5
+                p.radius = 38
+        def draw_g(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            if not p._landed:
+                pygame.draw.circle(surf, COL_CREAM, (x,y-int(math.sin(p._t/flight*math.pi)*30)), 10)
+                pygame.draw.ellipse(surf, (180,170,150), (x-10, y+4, 20, 6))
+            else:
+                pygame.draw.circle(surf, COL_CREAM, (x,y), p.radius)
+                pygame.draw.circle(surf, (230,225,200), (x,y), p.radius, 2)
+                for k in range(6):
+                    a = k*1.04 + p._t*0.5
+                    pygame.draw.circle(surf, COL_WHITE,
+                        (x+int(math.cos(a)*p.radius*0.6), y+int(math.sin(a)*p.radius*0.6)), 3)
+        p = Projectile(sx, sy, vx, vy, dmg, life=flight+4.5, radius=10,
+                       slow=0.5, draw_fn=draw_g, update_fn=upd, pierce=999)
+        p._t = 0.0; p._landed = False
+        game.projectiles.append(p)
+ 
+ 
+class SpicySauce(Weapon):
+    name = "Spicy Sauce"
+    desc = "Hot pepper splash, sears foes with damage over time."
+    def get_cooldown(self):
+        return max(0.6, 1.2 - (self.level-1)*0.12)
+    def fire(self, game):
+        t = game.find_nearest_enemy(game.player.x, game.player.y, 600)
+        if not t: return
+        dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
+        spd = 560
+        dmg = 6 + (self.level-1)*2
+        dot = 5 + (self.level-1)*3
+        def draw_sp(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            pygame.draw.circle(surf, COL_SPICY, (x,y), p.radius)
+            pygame.draw.circle(surf, COL_KETCHUP, (x,y), p.radius, 2)
+            # flame trail
+            game.particles.append(Particle(p.x, p.y,
+                random.uniform(-30,30), random.uniform(-30,30),
+                0.3, COL_SPICY, size=4, grow=-6))
+        game.projectiles.append(Projectile(
+            game.player.x, game.player.y, dx*spd, dy*spd,
+            damage=dmg, color=COL_SPICY, radius=8, life=1.0,
+            dot=dot, dot_dur=3.0, draw_fn=draw_sp, pierce=1))
+ 
+ 
+class KetchupSplatter(Weapon):
+    name = "Ketchup Splatter"
+    desc = "Drops a damaging puddle of ketchup at your feet."
+    def get_cooldown(self):
+        return max(1.8, 3.0 - (self.level-1)*0.25)
+    def fire(self, game):
+        dmg_per_sec = 12 + (self.level-1)*6
+        radius = 70 + (self.level-1)*8
+        # Spawn at player
+        def upd(p, dt):
+            p._tick -= dt
+            if p._tick <= 0:
+                p._tick = 0.25
+                p._ready = True
+            else:
+                p._ready = False
+        def draw_k(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            # blobby puddle
+            for blob in p._blobs:
+                bx, by, br = blob
+                pygame.draw.circle(surf, COL_KETCHUP, (x+bx, y+by), br)
+            pygame.draw.circle(surf, (255,80,80), (x-radius//3, y-radius//4), radius//4)
+        p = Projectile(game.player.x, game.player.y, 0, 0,
+                       damage=dmg_per_sec*0.25, life=4.0, radius=radius,
+                       slow=0.0, draw_fn=draw_k, update_fn=upd, pierce=999)
+        p._tick = 0.25; p._ready = True
+        p._blobs = [(random.randint(-radius//2,radius//2),
+                     random.randint(-radius//2,radius//2),
+                     random.randint(radius//3, radius)) for _ in range(5)]
+        p.is_puddle = True
+        game.projectiles.append(p)
+ 
+ 
+class PepperoniShield(Weapon):
+    name = "Pepperoni Shield"
+    desc = "Rotating ring of pepperoni slices that shreds anything nearby."
+    def __init__(self):
+        super().__init__()
+        self.cooldown = 999  # this weapon updates separately
+    def update(self, dt, game):
+        # Manage orbiters
+        target_count = 2 + self.level
+        # spawn if needed
+        existing = [p for p in game.projectiles if getattr(p, "_is_pepp", False)]
+        if len(existing) < target_count:
+            self._spawn(game, existing, target_count)
+    def _spawn(self, game, existing, target_count):
+        i = len(existing)
+        ang = i * (math.tau / target_count)
+        radius = 90 + self.level*4
+        dmg = 6 + self.level*3
+        def upd(p, dt):
+            p._ang += dt * 2.4
+            r = p._r
+            p.x = game.player.x + math.cos(p._ang) * r
+            p.y = game.player.y + math.sin(p._ang) * r
+            # rehit after short cooldown
+            p._rehit -= dt
+            if p._rehit <= 0:
+                p.hit_ids.clear()
+                p._rehit = 0.5
+        def draw_pp(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            pygame.draw.circle(surf, COL_PEPPERONI, (x,y), 14)
+            pygame.draw.circle(surf, (130,30,30), (x,y), 14, 2)
+            for _ in range(3):
+                ox = random.randint(-6,6); oy = random.randint(-6,6)
+                pygame.draw.circle(surf, (130,30,30), (x+ox,y+oy), 2)
+        p = Projectile(game.player.x, game.player.y, 0, 0,
+                       damage=dmg, life=99999, radius=14, pierce=999,
+                       update_fn=upd, draw_fn=draw_pp)
+        p._is_pepp = True; p._ang = ang; p._r = radius; p._rehit = 0.0
+        game.projectiles.append(p)
+ 
+ 
+class SausageRPG(Weapon):
+    name = "Sausage RPG"
+    desc = "Launches an exploding sausage that detonates in a splashy blast."
+    def get_cooldown(self):
+        return max(1.8, 3.2 - (self.level-1)*0.25)
+    def fire(self, game):
+        t = game.find_nearest_enemy(game.player.x, game.player.y, 900)
+        if not t: return
+        dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
+        spd = 480
+        dmg = 26 + (self.level-1)*10
+        blast_r = 90 + (self.level-1)*8
+        def upd(p, dt):
+            p.x += p.vx*dt; p.y += p.vy*dt
+            p._spin += dt*10
+            # explode on target distance or life end via on_hit; force life expiry
+            if p.life <= 0.05 and not p._exploded:
+                p._exploded = True
+                # apply blast damage to nearby enemies
+                for e in game.enemies:
+                    d = math.hypot(e.x-p.x, e.y-p.y)
+                    if d < blast_r:
+                        e.take_damage(dmg, game, knock=(e.x-p.x, e.y-p.y, 280))
+                # particles
+                for _ in range(24):
+                    a = random.uniform(0, math.tau)
+                    s = random.uniform(80, 280)
+                    game.particles.append(Particle(p.x, p.y,
+                        math.cos(a)*s, math.sin(a)*s, 0.6,
+                        random.choice([COL_SPICY, COL_KETCHUP, COL_MUSTARD]),
+                        size=random.uniform(4,8), grow=-4))
+                game.shake(8, 0.25)
+                game.play_sfx("boom")
+        def explode_on_hit(p, enemy, game):
+            p.life = 0.0
+        def draw_s(p, surf, cam):
+            x=int(p.x-cam[0]); y=int(p.y-cam[1])
+            ang = p._spin
+            # body
+            length = 22
+            ex = x + math.cos(ang)*length/2
+            ey = y + math.sin(ang)*length/2
+            sx2 = x - math.cos(ang)*length/2
+            sy2 = y - math.sin(ang)*length/2
+            pygame.draw.line(surf, COL_SAUSAGE_D, (sx2,sy2),(ex,ey), 14)
+            pygame.draw.line(surf, COL_SAUSAGE, (sx2,sy2),(ex,ey), 9)
+            # smoke trail
+            game.particles.append(Particle(p.x, p.y,
+                random.uniform(-30,30), random.uniform(-30,30),
+                0.5, (160,150,140), size=4, grow=2))
+        p = Projectile(game.player.x, game.player.y, dx*spd, dy*spd,
+                       damage=0, life=1.8, radius=12, pierce=0,
+                       update_fn=upd, draw_fn=draw_s, on_hit=explode_on_hit)
+        p._spin = math.atan2(dy, dx); p._exploded=False
+        game.projectiles.append(p)
+ 
+ 
+# ============================================================
+#  PASSIVES
+# ============================================================
+class Passive:
+    name = "Passive"; desc = ""; max_level = 5
+    def __init__(self): self.level = 1
+    def upgrade(self): self.level = min(self.max_level, self.level + 1)
+    def apply(self, player): pass
+ 
+class ExtraBun(Passive):
+    name="Extra Bun"; desc="+20 max HP per level. Heals on pickup."
+    def apply(self, player):
+        bonus = 20 * self.level
+        player.max_hp_bonus = bonus
+class SteamHeat(Passive):
+    name="Steam Heat"; desc="+8% move speed per level."
+    def apply(self, player):
+        player.speed_mult = 1.0 + 0.08*self.level
+class SesameSeeds(Passive):
+    name="Sesame Seeds"; desc="+1 projectile chance per level (where applicable)."
+    def apply(self, player):
+        player.proj_bonus = self.level
+class PlasticStraw(Passive):
+    name="Plastic Straw"; desc="+25% pickup radius per level."
+    def apply(self, player):
+        player.pickup_mult = 1.0 + 0.25*self.level
+class SaltAndPepper(Passive):
+    name="Salt and Pepper"; desc="+6% crit chance & +20% crit damage per level."
+    def apply(self, player):
+        player.crit_chance = 0.06 * self.level
+        player.crit_mult = 1.5 + 0.2*self.level
+ 
+ 
+# ============================================================
+#  ENEMIES
+# ============================================================
+_enemy_id = 0
+def new_id():
+    global _enemy_id
+    _enemy_id += 1
+    return _enemy_id
+ 
+class Enemy:
+    def __init__(self, x, y, hp, speed, dmg, radius, color, name="Enemy", xp=1, gold_chance=0.0):
+        self.id = new_id()
+        self.x=x; self.y=y; self.vx=0; self.vy=0
+        self.hp=hp; self.max_hp=hp; self.speed=speed
+        self.dmg=dmg; self.radius=radius; self.color=color
+        self.name=name; self.dead=False; self.touch_cd=0.0
+        self.xp=xp; self.gold_chance=gold_chance
+        self.slow_t=0.0; self.slow_mult=1.0
+        self.dot=0.0; self.dot_t=0.0
+        self.kx=0; self.ky=0; self.knock_t=0.0
+        self.bob = random.uniform(0, math.tau)
+        self.is_elite=False; self.is_boss=False
+ 
+    def take_damage(self, dmg, game, crit=False, knock=None):
+        self.hp -= dmg
+        game.floating_text.append(FloatingText(
+            self.x + random.randint(-8,8), self.y - self.radius,
+            str(int(dmg)),
+            color=(255,230,120) if crit else (255,255,255),
+            size=20 if crit else 14))
+        # blood splat
+        for _ in range(3 if not crit else 6):
+            a = random.uniform(0, math.tau); s = random.uniform(40,160)
+            game.particles.append(Particle(self.x, self.y,
+                math.cos(a)*s, math.sin(a)*s, 0.4,
+                self.color, size=3, grow=-3))
+        if knock:
+            kx, ky, kf = knock
+            nx, ny = vnorm(kx, ky)
+            self.kx = nx * kf; self.ky = ny * kf
+            self.knock_t = 0.15
+        if self.hp <= 0:
+            self.dead = True
+ 
+    def update(self, dt, game):
+        # status
+        if self.slow_t > 0:
+            self.slow_t -= dt
+            if self.slow_t <= 0: self.slow_mult = 1.0
+        if self.dot_t > 0:
+            self.dot_t -= dt
+            self.hp -= self.dot * dt
+            if random.random() < 0.4:
+                game.particles.append(Particle(self.x, self.y-self.radius/2,
+                    random.uniform(-10,10), -30, 0.5, COL_SPICY, size=3, grow=-3))
+            if self.hp <= 0: self.dead=True
+ 
+        self.bob += dt*6
+        self.touch_cd = max(0, self.touch_cd - dt)
+ 
+        if self.knock_t > 0:
+            self.knock_t -= dt
+            self.x += self.kx * dt; self.y += self.ky * dt
+            self.kx *= 0.85; self.ky *= 0.85
+            return
+ 
+        # Default behavior: chase player
+        self.ai(dt, game)
+ 
+    def ai(self, dt, game):
+        dx, dy = vnorm(game.player.x - self.x, game.player.y - self.y)
+        sp = self.speed * self.slow_mult
+        self.x += dx * sp * dt
+        self.y += dy * sp * dt
+ 
+    def draw(self, surf, cam):
+        # Default: blob with HP bar if elite/boss
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        pygame.draw.circle(surf, self.color, (x,y), self.radius)
+        pygame.draw.circle(surf, COL_DARK, (x,y), self.radius, 2)
+        # face
+        eyx1, eyx2 = x-self.radius//3, x+self.radius//3
+        eyy = y - self.radius//4
+        pygame.draw.circle(surf, COL_WHITE, (eyx1,eyy), 3)
+        pygame.draw.circle(surf, COL_WHITE, (eyx2,eyy), 3)
+        pygame.draw.circle(surf, COL_DARK, (eyx1,eyy), 1)
+        pygame.draw.circle(surf, COL_DARK, (eyx2,eyy), 1)
+        if self.is_elite or self.is_boss:
+            self._draw_hp(surf, x, y)
+ 
+    def _draw_hp(self, surf, x, y):
+        w = self.radius*2; h = 4
+        pygame.draw.rect(surf, COL_DARK, (x-w//2, y-self.radius-10, w, h))
+        pygame.draw.rect(surf, COL_HP, (x-w//2, y-self.radius-10,
+            int(w * clamp(self.hp/self.max_hp,0,1)), h))
+ 
+ 
+# --- Enemy variants ---
+class CheeseBreadBite(Enemy):
+    """Pão de Queijo - fast bouncy swarmer."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=10*scale, speed=140, dmg=8,
+                         radius=14, color=COL_CHEESE, name="Cheese Bread", xp=1)
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*2)
+        pygame.draw.circle(surf, COL_CHEESE, (x,y), self.radius)
+        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius, 2)
+        # speckles
+        for ox,oy in [(-5,-3),(4,2),(-2,4),(3,-5)]:
+            pygame.draw.circle(surf, COL_BROWN, (x+ox,y+oy), 1)
+        # eyes
+        pygame.draw.circle(surf, COL_WHITE, (x-4,y-3), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x+4,y-3), 3)
+        pygame.draw.circle(surf, COL_DARK, (x-4,y-3), 1)
+        pygame.draw.circle(surf, COL_DARK, (x+4,y-3), 1)
+ 
+ 
+class CocaColaFizzer(Enemy):
+    """Soda can that fires cola jets at range."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=30*scale, speed=80, dmg=10,
+                         radius=18, color=COL_RED, name="Coca-Cola Fizzer", xp=2)
+        self.fire_t = random.uniform(1.0, 2.5)
+    def ai(self, dt, game):
+        # Keep some distance, fire periodically
+        dx = game.player.x - self.x; dy = game.player.y - self.y
+        d = math.hypot(dx, dy)
+        nx, ny = vnorm(dx, dy)
+        if d > 260:
+            self.x += nx*self.speed*self.slow_mult*dt
+            self.y += ny*self.speed*self.slow_mult*dt
+        elif d < 180:
+            self.x -= nx*self.speed*0.7*self.slow_mult*dt
+            self.y -= ny*self.speed*0.7*self.slow_mult*dt
+        self.fire_t -= dt
+        if self.fire_t <= 0 and d < 500:
+            self.fire_t = random.uniform(2.0, 3.5)
+            # shoot a slow cola blob
+            spd = 260
+            def draw_cb(p, surf, cam):
+                x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                pygame.draw.circle(surf, COL_COLA, (x,y), 6)
+                pygame.draw.circle(surf, (180,140,90), (x,y), 6, 1)
+            game.enemy_projectiles.append(Projectile(
+                self.x, self.y, nx*spd, ny*spd,
+                damage=8, color=COL_COLA, radius=6, life=2.5,
+                owner_tag="enemy", draw_fn=draw_cb))
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*1)
+        # body (can)
+        pygame.draw.rect(surf, COL_RED, (x-12, y-18, 24, 36), border_radius=4)
+        pygame.draw.rect(surf, (160,30,30), (x-12, y-18, 24, 36), 2, border_radius=4)
+        pygame.draw.rect(surf, COL_WHITE, (x-10, y-4, 20, 6))
+        pygame.draw.rect(surf, (160,30,30), (x-10, y-4, 20, 6), 1)
+        # tab
+        pygame.draw.rect(surf, (200,200,200), (x-3, y-22, 6, 5))
+        # eyes
+        pygame.draw.circle(surf, COL_WHITE, (x-5,y-10), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x+5,y-10), 3)
+        pygame.draw.circle(surf, COL_DARK, (x-5,y-10), 1)
+        pygame.draw.circle(surf, COL_DARK, (x+5,y-10), 1)
+ 
+ 
+class ChickenCroquette(Enemy):
+    """Crispy charger. Splashes oil on death."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=55*scale, speed=110, dmg=14,
+                         radius=18, color=COL_BUN, name="Chicken Croquette", xp=3)
+    def take_damage(self, dmg, game, crit=False, knock=None):
+        super().take_damage(dmg, game, crit, knock)
+        if self.dead:
+            # oil splash damages nearby
+            for e in game.enemies:
+                if e is self: continue
+            # spawn lingering oil puddle (visual)
+            def draw_op(p, surf, cam):
+                x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                pygame.draw.circle(surf, (200,160,40), (x,y), 28)
+                pygame.draw.circle(surf, (160,110,20), (x,y), 28, 2)
+            def upd_op(p, dt): pass
+            p = Projectile(self.x, self.y, 0, 0,
+                           damage=2, life=1.0, radius=28, pierce=999,
+                           draw_fn=draw_op, update_fn=upd_op,
+                           owner_tag="hazard")
+            game.projectiles.append(p)
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*1)
+        # oval crispy body
+        pygame.draw.ellipse(surf, COL_BUN, (x-18, y-14, 36, 28))
+        pygame.draw.ellipse(surf, COL_BROWN, (x-18, y-14, 36, 28), 2)
+        for ox,oy in [(-8,-2),(-2,4),(6,-4),(8,3),(2,-6)]:
+            pygame.draw.circle(surf, COL_BROWN, (x+ox,y+oy), 1)
+        pygame.draw.circle(surf, COL_WHITE, (x-6,y-4), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x+6,y-4), 3)
+        pygame.draw.circle(surf, COL_DARK, (x-6,y-4), 1)
+        pygame.draw.circle(surf, COL_DARK, (x+6,y-4), 1)
+ 
+ 
+class MeatSfihaStomper(Enemy):
+    """Elite: lobs meat projectiles, slow but tough."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=320*scale, speed=55, dmg=18,
+                         radius=26, color=COL_BROWN, name="Meat Sfiha", xp=12)
+        self.is_elite=True
+        self.fire_t = 1.5
+    def ai(self, dt, game):
+        super().ai(dt, game)
+        self.fire_t -= dt
+        if self.fire_t <= 0:
+            self.fire_t = 2.0
+            for k in range(5):
+                ang = math.atan2(game.player.y-self.y, game.player.x-self.x) + (k-2)*0.18
+                spd = 240
+                def draw_m(p, surf, cam):
+                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                    pygame.draw.circle(surf, COL_BROWN, (x,y), 7)
+                    pygame.draw.circle(surf, (80,40,20), (x,y), 7, 1)
+                game.enemy_projectiles.append(Projectile(
+                    self.x, self.y, math.cos(ang)*spd, math.sin(ang)*spd,
+                    damage=10, color=COL_BROWN, radius=7, life=2.5,
+                    owner_tag="enemy", draw_fn=draw_m))
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        # open-faced pie
+        pygame.draw.circle(surf, COL_BUN, (x,y), self.radius)
+        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius, 3)
+        pygame.draw.circle(surf, (110,60,30), (x,y), self.radius-6)
+        for ox,oy in [(-8,-4),(6,-2),(2,8),(-6,6),(8,5)]:
+            pygame.draw.circle(surf, (160,90,50), (x+ox,y+oy), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x-6,y-3), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x+6,y-3), 3)
+        pygame.draw.circle(surf, COL_DARK, (x-6,y-3), 1)
+        pygame.draw.circle(surf, COL_DARK, (x+6,y-3), 1)
+        self._draw_hp(surf, x, y)
+ 
+ 
+class HoneyBreadHoverer(Enemy):
+    """Elite: drops slowing honey pools."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=240*scale, speed=75, dmg=15,
+                         radius=22, color=COL_HONEY, name="Honey Bread", xp=10)
+        self.is_elite=True
+        self.drop_t = 1.0
+    def ai(self, dt, game):
+        super().ai(dt, game)
+        self.drop_t -= dt
+        if self.drop_t <= 0:
+            self.drop_t = 1.6
+            def draw_h(p, surf, cam):
+                x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                pygame.draw.circle(surf, COL_HONEY, (x,y), 24)
+                pygame.draw.circle(surf, (180,130,40), (x,y), 24, 2)
+            p = Projectile(self.x, self.y, 0, 0,
+                           damage=3, life=3.0, radius=24, pierce=999,
+                           slow=0.6, owner_tag="hazard", draw_fn=draw_h)
+            p.is_puddle = True
+            game.enemy_puddles.append(p)
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*3)
+        pygame.draw.ellipse(surf, COL_HONEY, (x-22, y-16, 44, 32))
+        pygame.draw.ellipse(surf, COL_BROWN, (x-22, y-16, 44, 32), 3)
+        # drip
+        pygame.draw.circle(surf, COL_HONEY, (x, y+14), 4)
+        pygame.draw.circle(surf, COL_WHITE, (x-7,y-4), 3)
+        pygame.draw.circle(surf, COL_WHITE, (x+7,y-4), 3)
+        pygame.draw.circle(surf, COL_DARK, (x-7,y-4), 1)
+        pygame.draw.circle(surf, COL_DARK, (x+7,y-4), 1)
+        self._draw_hp(surf, x, y)
+ 
+ 
+class KingCalabrese(Enemy):
+    """Miniboss: spinning pizza shooting slices and detaching pepperoni minions."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=2200*scale, speed=70, dmg=22,
+                         radius=46, color=COL_KETCHUP, name="King Calabrese", xp=80)
+        self.is_boss=True
+        self.spin = 0.0
+        self.shot_t = 0.8
+        self.minion_t = 5.0
+    def ai(self, dt, game):
+        super().ai(dt, game)
+        self.spin += dt * 3
+        self.shot_t -= dt
+        if self.shot_t <= 0:
+            self.shot_t = 0.75
+            # 6 slice projectiles in a pinwheel
+            for k in range(6):
+                a = self.spin + k * math.pi/3
+                spd = 220
+                def draw_sl(p, surf, cam):
+                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                    pygame.draw.polygon(surf, COL_BUN,
+                        [(x,y),
+                         (x+math.cos(p.angle-0.3)*14, y+math.sin(p.angle-0.3)*14),
+                         (x+math.cos(p.angle+0.3)*14, y+math.sin(p.angle+0.3)*14)])
+                    pygame.draw.circle(surf, COL_PEPPERONI,
+                        (x+int(math.cos(p.angle)*8), y+int(math.sin(p.angle)*8)), 3)
+                pp = Projectile(self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
+                                damage=12, color=COL_BUN, radius=8, life=3.0,
+                                owner_tag="enemy", draw_fn=draw_sl)
+                pp.angle = a
+                game.enemy_projectiles.append(pp)
+        self.minion_t -= dt
+        if self.minion_t <= 0:
+            self.minion_t = 7.0
+            for _ in range(3):
+                ang = random.uniform(0, math.tau)
+                rx = self.x + math.cos(ang)*40
+                ry = self.y + math.sin(ang)*40
+                game.enemies.append(PepperoniMinion(rx, ry))
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        # base
+        pygame.draw.circle(surf, COL_BUN, (x,y), self.radius+4)
+        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius+4, 3)
+        pygame.draw.circle(surf, COL_CHEESE, (x,y), self.radius)
+        # pepperoni dots that spin
+        for k in range(8):
+            a = self.spin + k*math.pi/4
+            px = x + math.cos(a)*(self.radius-12)
+            py = y + math.sin(a)*(self.radius-12)
+            pygame.draw.circle(surf, COL_PEPPERONI, (int(px), int(py)), 6)
+            pygame.draw.circle(surf, (130,30,30), (int(px), int(py)), 6, 1)
+        # crown
+        pygame.draw.polygon(surf, COL_MUSTARD,
+            [(x-20, y-self.radius), (x-10, y-self.radius-14),
+             (x, y-self.radius-6), (x+10, y-self.radius-14),
+             (x+20, y-self.radius)])
+        self._draw_hp(surf, x, y)
+ 
+ 
+class PepperoniMinion(Enemy):
+    def __init__(self, x, y):
+        super().__init__(x, y, hp=18, speed=180, dmg=8,
+                         radius=10, color=COL_PEPPERONI, name="Pepperoni", xp=1)
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        pygame.draw.circle(surf, COL_PEPPERONI, (x,y), 10)
+        pygame.draw.circle(surf, (130,30,30), (x,y), 10, 1)
+        for _ in range(2):
+            pygame.draw.circle(surf, (130,30,30),
+                (x+random.randint(-4,4), y+random.randint(-4,4)), 1)
+ 
+ 
+class ChickenPieMatron(Enemy):
+    """Miniboss: golden pie, spawns Croquette minions and breathes steam."""
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=2600*scale, speed=55, dmg=24,
+                         radius=44, color=COL_BUN, name="Chicken Pie Matron", xp=90)
+        self.is_boss=True
+        self.minion_t = 3.5
+        self.steam_t = 4.0
+    def ai(self, dt, game):
+        super().ai(dt, game)
+        self.minion_t -= dt
+        if self.minion_t <= 0:
+            self.minion_t = 6.0
+            for _ in range(3):
+                ang = random.uniform(0, math.tau)
+                rx = self.x + math.cos(ang)*60
+                ry = self.y + math.sin(ang)*60
+                game.enemies.append(ChickenCroquette(rx, ry, scale=1.0))
+        self.steam_t -= dt
+        if self.steam_t <= 0:
+            self.steam_t = 5.0
+            base_ang = math.atan2(game.player.y-self.y, game.player.x-self.x)
+            for k in range(12):
+                a = base_ang + (k-6)*0.07
+                spd = 200
+                def draw_st(p, surf, cam):
+                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                    pygame.draw.circle(surf, (220,220,220), (x,y), 8)
+                    pygame.draw.circle(surf, (180,180,180), (x,y), 8, 1)
+                game.enemy_projectiles.append(Projectile(
+                    self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
+                    damage=8, color=(220,220,220), radius=8, life=2.0,
+                    owner_tag="enemy", draw_fn=draw_st))
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        pygame.draw.ellipse(surf, COL_BUN, (x-self.radius, y-self.radius+2,
+                                            self.radius*2, self.radius*2-4))
+        pygame.draw.ellipse(surf, COL_BROWN, (x-self.radius, y-self.radius+2,
+                                              self.radius*2, self.radius*2-4), 3)
+        # lattice
+        for i in range(-3,4):
+            pygame.draw.line(surf, COL_BROWN,
+                (x-self.radius+8, y+i*8), (x+self.radius-8, y+i*8), 2)
+            pygame.draw.line(surf, COL_BROWN,
+                (x+i*8, y-self.radius+8), (x+i*8, y+self.radius-8), 2)
+        pygame.draw.circle(surf, COL_WHITE, (x-10, y-6), 4)
+        pygame.draw.circle(surf, COL_WHITE, (x+10, y-6), 4)
+        pygame.draw.circle(surf, COL_DARK, (x-10, y-6), 2)
+        pygame.draw.circle(surf, COL_DARK, (x+10, y-6), 2)
+        self._draw_hp(surf, x, y)
+ 
+ 
+class SpoiledHotdog(Enemy):
+    """FINAL BOSS - colossal moldy doppelganger of Doguinho."""
+    def __init__(self, x, y):
+        super().__init__(x, y, hp=12000, speed=50, dmg=30,
+                         radius=70, color=COL_MOLD, name="The Spoiled Hotdog", xp=500)
+        self.is_boss=True
+        self.phase = 1
+        self.shot_t = 1.0
+        self.split_t = 12.0
+    def ai(self, dt, game):
+        # Phase transitions
+        if self.hp < self.max_hp * 0.66 and self.phase == 1:
+            self.phase = 2
+        if self.hp < self.max_hp * 0.33 and self.phase == 2:
+            self.phase = 3
+        super().ai(dt, game)
+        self.shot_t -= dt
+        if self.shot_t <= 0:
+            self.shot_t = max(0.5, 1.4 - self.phase*0.25)
+            # ring of curdled mustard
+            count = 8 + self.phase*4
+            for k in range(count):
+                a = k * math.tau / count + self.bob*0.2
+                spd = 200 + self.phase*30
+                def draw_cm(p, surf, cam):
+                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                    pygame.draw.circle(surf, (170,160,30), (x,y), 9)
+                    pygame.draw.circle(surf, (100,90,10), (x,y), 9, 1)
+                game.enemy_projectiles.append(Projectile(
+                    self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
+                    damage=12, radius=9, life=3.0,
+                    owner_tag="enemy", draw_fn=draw_cm))
+        if self.phase >= 2:
+            self.split_t -= dt
+            if self.split_t <= 0:
+                self.split_t = 9.0
+                for _ in range(4):
+                    ang = random.uniform(0, math.tau)
+                    rx = self.x + math.cos(ang)*60
+                    ry = self.y + math.sin(ang)*60
+                    game.enemies.append(MaggotSausage(rx, ry))
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        # giant moldy hotdog
+        pygame.draw.ellipse(surf, COL_BUN, (x-self.radius-6, y-self.radius+10,
+                                            self.radius*2+12, self.radius*2-20))
+        pygame.draw.ellipse(surf, COL_BROWN, (x-self.radius-6, y-self.radius+10,
+                                              self.radius*2+12, self.radius*2-20), 4)
+        pygame.draw.ellipse(surf, COL_MOLD, (x-self.radius+4, y-self.radius+20,
+                                             self.radius*2-8, self.radius*2-40))
+        pygame.draw.ellipse(surf, (70,90,40), (x-self.radius+4, y-self.radius+20,
+                                               self.radius*2-8, self.radius*2-40), 3)
+        # mold splotches
+        for ox,oy in [(-30,-5),(20,-10),(-10,8),(30,12)]:
+            pygame.draw.circle(surf, (80,110,50), (x+ox, y+oy), 7)
+        # angry eyes
+        pygame.draw.circle(surf, COL_KETCHUP, (x-22, y-4), 8)
+        pygame.draw.circle(surf, COL_KETCHUP, (x+22, y-4), 8)
+        pygame.draw.circle(surf, COL_DARK, (x-22, y-4), 3)
+        pygame.draw.circle(surf, COL_DARK, (x+22, y-4), 3)
+        # mouth
+        pygame.draw.arc(surf, COL_DARK, (x-18, y+4, 36, 18), 3.5, 6.0, 3)
+        self._draw_hp(surf, x, y)
+ 
+ 
+class MaggotSausage(Enemy):
+    def __init__(self, x, y):
+        super().__init__(x, y, hp=28, speed=160, dmg=10,
+                         radius=12, color=COL_MOLD, name="Maggot Sausage", xp=2)
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        pygame.draw.ellipse(surf, COL_MOLD, (x-12, y-8, 24, 16))
+        pygame.draw.ellipse(surf, (70,90,40), (x-12, y-8, 24, 16), 2)
+        pygame.draw.circle(surf, COL_WHITE, (x-4, y-2), 2)
+        pygame.draw.circle(surf, COL_WHITE, (x+4, y-2), 2)
+ 
+ 
+# ============================================================
+#  PLAYER
+# ============================================================
+class Player:
+    def __init__(self, x, y):
+        self.x=x; self.y=y
+        self.radius=16
+        self.hp=100; self.max_hp_base=100; self.max_hp_bonus=0
+        self.speed_base=240; self.speed_mult=1.0
+        self.iframe=0.0
+        self.pickup_radius_base = 80
+        self.pickup_mult = 1.0
+        self.proj_bonus = 0
+        self.crit_chance = 0.0
+        self.crit_mult = 1.5
+        self.facing = 1
+        self.bob = 0.0
+        self.walk_t = 0.0
+    @property
+    def max_hp(self): return self.max_hp_base + self.max_hp_bonus
+    @property
+    def speed(self): return self.speed_base * self.speed_mult
+    @property
+    def pickup_radius(self): return self.pickup_radius_base * self.pickup_mult
+ 
+    def take_damage(self, dmg, game):
+        if self.iframe > 0: return
+        self.hp -= dmg
+        self.iframe = 0.6
+        game.shake(6, 0.18)
+        game.floating_text.append(FloatingText(
+            self.x, self.y - self.radius - 6,
+            f"-{int(dmg)}", color=(255,90,90), size=18))
+        for _ in range(6):
+            a = random.uniform(0, math.tau); s = random.uniform(80,180)
+            game.particles.append(Particle(self.x, self.y,
+                math.cos(a)*s, math.sin(a)*s, 0.5,
+                COL_KETCHUP, size=4, grow=-3))
+        if self.hp <= 0:
+            self.hp = 0
+            game.game_over = True
+ 
+    def heal(self, amt, game):
+        self.hp = min(self.max_hp, self.hp + amt)
+        game.floating_text.append(FloatingText(
+            self.x, self.y - self.radius - 6,
+            f"+{int(amt)}", color=(120,255,150), size=18))
+ 
+    def update(self, dt, keys, game):
+        self.iframe = max(0, self.iframe - dt)
+        ax = (1 if keys[pygame.K_d] or keys[pygame.K_RIGHT] else 0) - \
+             (1 if keys[pygame.K_a] or keys[pygame.K_LEFT]  else 0)
+        ay = (1 if keys[pygame.K_s] or keys[pygame.K_DOWN]  else 0) - \
+             (1 if keys[pygame.K_w] or keys[pygame.K_UP]    else 0)
+        nx, ny = vnorm(ax, ay)
+        if nx != 0: self.facing = 1 if nx > 0 else -1
+        self.x += nx * self.speed * dt
+        self.y += ny * self.speed * dt
+        if nx != 0 or ny != 0:
+            self.walk_t += dt
+            self.bob = math.sin(self.walk_t * 14) * 2
+        else:
+            self.bob *= 0.85
+ 
+    def draw(self, surf, cam):
+        x=int(self.x-cam[0]); y=int(self.y-cam[1] + self.bob)
+        # Doguinho: hotdog body
+        # bottom bun
+        pygame.draw.ellipse(surf, COL_BUN, (x-22, y-2, 44, 18))
+        pygame.draw.ellipse(surf, COL_BROWN, (x-22, y-2, 44, 18), 2)
+        # sausage
+        pygame.draw.ellipse(surf, COL_SAUSAGE, (x-20, y-8, 40, 14))
+        pygame.draw.ellipse(surf, COL_SAUSAGE_D, (x-20, y-8, 40, 14), 2)
+        # mustard squiggle on top
+        sq_y = y - 10
+        pts = []
+        for i in range(-18, 19, 4):
+            pts.append((x + i, sq_y + math.sin(i*0.6 + self.walk_t*4)*2))
+        if len(pts) > 1:
+            pygame.draw.lines(surf, COL_MUSTARD, False, pts, 3)
+        # eyes
+        ex = x + 8*self.facing
+        pygame.draw.circle(surf, COL_WHITE, (ex-3, y-5), 4)
+        pygame.draw.circle(surf, COL_WHITE, (ex+3, y-5), 4)
+        pygame.draw.circle(surf, COL_DARK, (ex-3+self.facing, y-5), 2)
+        pygame.draw.circle(surf, COL_DARK, (ex+3+self.facing, y-5), 2)
+        # legs
+        leg_phase = math.sin(self.walk_t * 14)
+        pygame.draw.line(surf, COL_BUN, (x-8, y+15), (x-8, y+22 + int(leg_phase*2)), 4)
+        pygame.draw.line(surf, COL_BUN, (x+8, y+15), (x+8, y+22 - int(leg_phase*2)), 4)
+        pygame.draw.line(surf, COL_BROWN, (x-8, y+15), (x-8, y+22 + int(leg_phase*2)), 1)
+        pygame.draw.line(surf, COL_BROWN, (x+8, y+15), (x+8, y+22 - int(leg_phase*2)), 1)
+        # iframe flash
+        if self.iframe > 0 and int(self.iframe*20) % 2 == 0:
+            s = pygame.Surface((50, 36), pygame.SRCALPHA)
+            s.fill((255,255,255,80))
+            surf.blit(s, (x-25, y-12))
+        # pickup radius hint (very faint)
+        # pygame.draw.circle(surf, (255,255,255,30), (x,y), int(self.pickup_radius), 1)
+ 
+ 
+# ============================================================
+#  GAME
+# ============================================================
+class Game:
+    def __init__(self, screen):
+        self.screen = screen
+        self.clock = pygame.time.Clock()
+        self.font_small = pygame.font.SysFont("Arial", 14, bold=True)
+        self.font_med   = pygame.font.SysFont("Arial", 18, bold=True)
+        self.font_big   = pygame.font.SysFont("Arial", 28, bold=True)
+        self.font_huge  = pygame.font.SysFont("Arial", 48, bold=True)
+        self.reset()
+ 
+    def reset(self):
+        self.player = Player(0, 0)
+        self.weapons: List[Weapon] = [MayoGun()]
+        self.passives: List[Passive] = []
+        self.enemies: List[Enemy] = []
+        self.projectiles: List[Projectile] = []
+        self.enemy_projectiles: List[Projectile] = []
+        self.enemy_puddles: List[Projectile] = []
+        self.gems: List[XPGem] = []
+        self.heals: List[HealPickup] = []
+        self.particles: List[Particle] = []
+        self.floating_text: List[FloatingText] = []
+        self.cam = [0, 0]
+        self.shake_amt = 0.0; self.shake_t = 0.0
+        self.time = 0.0
+        self.level = 1
+        self.xp = 0
+        self.xp_to_next = 5
+        self.paused = False
+        self.choosing_upgrade = False
+        self.upgrade_choices = []
+        self.game_over = False
+        self.victory = False
+        self.boss_spawned = {}  # minute -> bool
+        self.final_boss_spawned = False
+        self.spawn_timer = 0.0
+        self.kill_count = 0
+ 
+    # --- helpers ---
+    def play_sfx(self, kind):
+        # No audio assets bundled; safe no-op (could plug into pygame.mixer)
+        pass
+ 
+    def shake(self, amt, dur):
+        self.shake_amt = max(self.shake_amt, amt)
+        self.shake_t = max(self.shake_t, dur)
+ 
+    def find_nearest_enemy(self, x, y, max_dist=99999):
+        best = None; bd = max_dist*max_dist
+        for e in self.enemies:
+            dx = e.x-x; dy = e.y-y
+            d = dx*dx + dy*dy
+            if d < bd:
+                bd = d; best = e
+        return best
+ 
+    # --- spawning ---
+    def spawn_wave(self, dt):
+        # Difficulty scales with time
+        minute = self.time / 60.0
+        self.spawn_timer -= dt
+        # spawn rate: starts ~1/sec, ramps up
+        rate = clamp(1.0 - minute*0.07, 0.15, 1.0)
+        if self.spawn_timer <= 0:
+            self.spawn_timer = rate
+            n = 1 + int(minute * 0.6)
+            for _ in range(n):
+                self._spawn_one(minute)
+        # Elite spawns
+        if int(self.time) > 0 and int(self.time) % 90 == 0 and not self.boss_spawned.get(int(self.time)):
+            self.boss_spawned[int(self.time)] = True
+            self._spawn_elite(minute)
+        # Mini-boss every 5 minutes
+        for m in (5, 10, 15, 20, 25):
+            key = f"mb_{m}"
+            if minute >= m and not self.boss_spawned.get(key):
+                self.boss_spawned[key] = True
+                self._spawn_miniboss(m, minute)
+        # Final boss at 30 min
+        if minute >= 30 and not self.final_boss_spawned:
+            self.final_boss_spawned = True
+            ang = random.uniform(0, math.tau)
+            sx = self.player.x + math.cos(ang)*420
+            sy = self.player.y + math.sin(ang)*420
+            self.enemies.append(SpoiledHotdog(sx, sy))
+            self.floating_text.append(FloatingText(
+                self.player.x, self.player.y-100,
+                "THE SPOILED HOTDOG APPROACHES",
+                color=COL_MOLD, life=3.0, size=28))
+            self.shake(12, 0.6)
+ 
+    def _ring_pos(self):
+        ang = random.uniform(0, math.tau)
+        d = random.uniform(520, 680)
+        return self.player.x + math.cos(ang)*d, self.player.y + math.sin(ang)*d
+ 
+    def _spawn_one(self, minute):
+        x, y = self._ring_pos()
+        scale = 1.0 + minute*0.18
+        r = random.random()
+        if minute < 2:
+            self.enemies.append(CheeseBreadBite(x, y, scale))
+        elif minute < 5:
+            if r < 0.7: self.enemies.append(CheeseBreadBite(x, y, scale))
+            else:       self.enemies.append(CocaColaFizzer(x, y, scale))
+        elif minute < 10:
+            if r < 0.5:   self.enemies.append(CheeseBreadBite(x, y, scale))
+            elif r < 0.8: self.enemies.append(CocaColaFizzer(x, y, scale))
+            else:         self.enemies.append(ChickenCroquette(x, y, scale))
+        else:
+            if r < 0.35:  self.enemies.append(CheeseBreadBite(x, y, scale))
+            elif r < 0.6: self.enemies.append(CocaColaFizzer(x, y, scale))
+            elif r < 0.9: self.enemies.append(ChickenCroquette(x, y, scale))
+            else:         self.enemies.append(MaggotSausage(x, y))
+ 
+    def _spawn_elite(self, minute):
+        x, y = self._ring_pos()
+        scale = 1.0 + minute*0.2
+        if random.random() < 0.5:
+            self.enemies.append(MeatSfihaStomper(x, y, scale))
+        else:
+            self.enemies.append(HoneyBreadHoverer(x, y, scale))
+        self.floating_text.append(FloatingText(
+            self.player.x, self.player.y-80,
+            "ELITE INCOMING", color=COL_MUSTARD, life=1.6, size=22))
+ 
+    def _spawn_miniboss(self, m, minute):
+        x, y = self._ring_pos()
+        scale = 1.0 + minute*0.15
+        if m % 10 == 5:
+            self.enemies.append(KingCalabrese(x, y, scale))
+        else:
+            self.enemies.append(ChickenPieMatron(x, y, scale))
+        self.floating_text.append(FloatingText(
+            self.player.x, self.player.y-80,
+            "!! MINI-BOSS !!", color=COL_KETCHUP, life=2.0, size=24))
+        self.shake(6, 0.4)
+ 
+    # --- XP / level up ---
+    def gain_xp(self, amt):
+        self.xp += amt
+        while self.xp >= self.xp_to_next:
+            self.xp -= self.xp_to_next
+            self.level += 1
+            self.xp_to_next = int(self.xp_to_next * 1.35 + 2)
+            self.start_level_up()
+ 
+    def start_level_up(self):
+        choices = self._roll_choices()
+        if not choices:
+            # Nothing left to learn — auto-heal as a small reward and skip.
+            self.player.heal(25, self)
+            self.floating_text.append(FloatingText(
+                self.player.x, self.player.y - 40,
+                "FULLY LOADED!", color=COL_MUSTARD, life=1.5, size=20))
+            return
+        self.upgrade_choices = choices
+        self.choosing_upgrade = True
+ 
+    def _roll_choices(self):
+        # Build pool
+        # Weapons available to add:
+        weapon_classes = [BoomerangCroissant, CreamCheese, SpicySauce,
+                          KetchupSplatter, PepperoniShield, SausageRPG]
+        owned_weapon_types = {type(w) for w in self.weapons}
+        passive_classes = [ExtraBun, SteamHeat, SesameSeeds, PlasticStraw, SaltAndPepper]
+        owned_passive_types = {type(p) for p in self.passives}
+ 
+        pool = []
+        # Upgrade existing weapons
+        for w in self.weapons:
+            if w.level < w.max_level:
+                pool.append(("upgrade_w", w))
+        # Add new weapons (limit to 6 total)
+        if len(self.weapons) < 6:
+            for cls in weapon_classes:
+                if cls not in owned_weapon_types:
+                    pool.append(("new_w", cls))
+        # Passives
+        for p in self.passives:
+            if p.level < p.max_level:
+                pool.append(("upgrade_p", p))
+        if len(self.passives) < 5:
+            for cls in passive_classes:
+                if cls not in owned_passive_types:
+                    pool.append(("new_p", cls))
+        random.shuffle(pool)
+        return pool[:3] if pool else []
+ 
+    def apply_choice(self, idx):
+        if idx < 0 or idx >= len(self.upgrade_choices): return
+        kind, obj = self.upgrade_choices[idx]
+        if kind == "upgrade_w":
+            obj.upgrade()
+        elif kind == "new_w":
+            self.weapons.append(obj())
+        elif kind == "upgrade_p":
+            obj.upgrade(); obj.apply(self.player)
+        elif kind == "new_p":
+            p = obj(); self.passives.append(p); p.apply(self.player)
+        # heal a tiny bit on level up
+        self.player.heal(15, self)
+        self.choosing_upgrade = False
+        self.upgrade_choices = []
+ 
+    # --- main loop ---
+    def run(self):
+        running = True
+        while running:
+            dt = self.clock.tick(FPS) / 1000.0
+            dt = min(dt, 1/30.0)  # safety
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    running = False
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_ESCAPE:
+                        if self.choosing_upgrade: continue
+                        self.paused = not self.paused
+                    elif ev.key == pygame.K_r and (self.game_over or self.victory):
+                        self.reset()
+                    elif ev.key == pygame.K_f:
+                        pygame.display.toggle_fullscreen()
+                    elif self.choosing_upgrade:
+                        if ev.key in (pygame.K_1, pygame.K_KP1): self.apply_choice(0)
+                        elif ev.key in (pygame.K_2, pygame.K_KP2): self.apply_choice(1)
+                        elif ev.key in (pygame.K_3, pygame.K_KP3): self.apply_choice(2)
+ 
+            if not (self.paused or self.choosing_upgrade or self.game_over or self.victory):
+                self.update(dt)
+            self.draw()
+            pygame.display.flip()
+        pygame.quit()
+        sys.exit(0)
+ 
+    def update(self, dt):
+        self.time += dt
+        keys = pygame.key.get_pressed()
+        self.player.update(dt, keys, self)
+ 
+        # camera
+        target_cx = self.player.x - WIDTH/2
+        target_cy = self.player.y - HEIGHT/2
+        self.cam[0] = lerp(self.cam[0], target_cx, 6*dt)
+        self.cam[1] = lerp(self.cam[1], target_cy, 6*dt)
+ 
+        # weapons
+        for w in self.weapons:
+            w.update(dt, self)
+ 
+        # spawn enemies
+        self.spawn_wave(dt)
+ 
+        # enemies update
+        for e in self.enemies:
+            e.update(dt, self)
+        # remove dead
+        kept_enemies = []
+        for e in self.enemies:
+            if e.dead:
+                self.kill_count += 1
+                # drop xp
+                if e.is_boss:
+                    # bigger drop
+                    for _ in range(8):
+                        self.gems.append(XPGem(
+                            e.x+random.randint(-30,30), e.y+random.randint(-30,30),
+                            value=8))
+                else:
+                    self.gems.append(XPGem(e.x, e.y, value=e.xp))
+                if random.random() < (0.04 if not e.is_boss else 1.0):
+                    self.heals.append(HealPickup(e.x, e.y, amount=20 if not e.is_boss else 50))
+                # particles
+                for _ in range(8):
+                    a = random.uniform(0, math.tau); s = random.uniform(80, 200)
+                    self.particles.append(Particle(e.x, e.y,
+                        math.cos(a)*s, math.sin(a)*s, 0.6,
+                        e.color, size=4, grow=-3))
+                if isinstance(e, SpoiledHotdog):
+                    self.victory = True
+                    self.shake(20, 1.0)
+            else:
+                kept_enemies.append(e)
+        self.enemies = kept_enemies
+ 
+        # projectiles
+        for p in self.projectiles:
+            p.update(dt)
+        # collisions player projectiles vs enemies
+        for p in self.projectiles:
+            if p.dead: continue
+            for e in self.enemies:
+                if e.dead: continue
+                if e.id in p.hit_ids: continue
+                dx = e.x-p.x; dy = e.y-p.y
+                if dx*dx + dy*dy <= (e.radius + p.radius)**2:
+                    crit = random.random() < self.player.crit_chance
+                    dmg = p.damage * (self.player.crit_mult if crit else 1.0)
+                    # puddles tick instead of single hit
+                    if getattr(p, "is_puddle", False):
+                        # ketchup: damage every 0.25s
+                        if p._ready:
+                            e.take_damage(dmg, self, crit=crit)
+                            p._ready = False
+                            # apply slow
+                            if p.slow > 0:
+                                e.slow_t = max(e.slow_t, 0.5)
+                                e.slow_mult = min(e.slow_mult, 1.0 - p.slow)
+                    else:
+                        e.take_damage(dmg, self, crit=crit,
+                                      knock=(dx, dy, 200) if p.pierce < 999 else None)
+                        # apply slow & dot from special projectiles
+                        if p.slow > 0:
+                            e.slow_t = max(e.slow_t, 1.2)
+                            e.slow_mult = min(e.slow_mult, 1.0 - p.slow)
+                        if p.dot > 0:
+                            e.dot = max(e.dot, p.dot)
+                            e.dot_t = max(e.dot_t, p.dot_dur)
+                        p.hit_ids.add(e.id)
+                        if p.on_hit: p.on_hit(p, e, self)
+                        if p.pierce <= 0:
+                            p.dead = True
+                            break
+                        else:
+                            p.pierce -= 1
+        self.projectiles = [p for p in self.projectiles if not p.dead]
+ 
+        # enemy projectiles
+        for p in self.enemy_projectiles:
+            p.update(dt)
+            dx = self.player.x-p.x; dy = self.player.y-p.y
+            if dx*dx + dy*dy <= (self.player.radius + p.radius)**2:
+                self.player.take_damage(p.damage, self)
+                p.dead = True
+        self.enemy_projectiles = [p for p in self.enemy_projectiles if not p.dead]
+        for p in self.enemy_puddles:
+            p.update(dt)
+        self.enemy_puddles = [p for p in self.enemy_puddles if not p.dead]
+ 
+        # enemy puddles touch player (honey pools)
+        for p in self.enemy_puddles:
+            dx = self.player.x-p.x; dy = self.player.y-p.y
+            if dx*dx + dy*dy <= (self.player.radius + p.radius)**2:
+                # slow & tiny dmg
+                self.player.speed_mult = min(self.player.speed_mult, 0.6)
+                if int(self.time*4) % 2 == 0:
+                    # We won't constantly damage; just slow heavily
+                    pass
+        # Reset speed mult each frame based on passives
+        # Recompute passive-derived stats
+        # Reset to base then re-apply
+        self.player.speed_mult = 1.0
+        self.player.max_hp_bonus = 0
+        self.player.pickup_mult = 1.0
+        self.player.proj_bonus = 0
+        self.player.crit_chance = 0.0
+        self.player.crit_mult = 1.5
+        for p in self.passives: p.apply(self.player)
+        # then re-apply puddle slows
+        for pud in self.enemy_puddles:
+            dx = self.player.x-pud.x; dy = self.player.y-pud.y
+            if dx*dx + dy*dy <= (self.player.radius + pud.radius)**2:
+                self.player.speed_mult *= 0.55
+ 
+        # enemy touch
+        for e in self.enemies:
+            dx = self.player.x-e.x; dy = self.player.y-e.y
+            d2 = dx*dx + dy*dy
+            if d2 <= (self.player.radius + e.radius)**2:
+                if e.touch_cd <= 0:
+                    self.player.take_damage(e.dmg, self)
+                    e.touch_cd = 0.6
+                # gentle push apart
+                d = math.sqrt(max(d2, 1))
+                push = (self.player.radius + e.radius - d)
+                if push > 0:
+                    nx, ny = dx/d, dy/d
+                    self.player.x += nx * push * 0.2
+                    self.player.y += ny * push * 0.2
+ 
+        # gems
+        for g in self.gems:
+            g.update(dt, self.player)
+            if g.collected:
+                self.gain_xp(g.value)
+        self.gems = [g for g in self.gems if not g.collected]
+ 
+        # heals
+        for h in self.heals:
+            h.update(dt, self.player)
+            if h.collected:
+                self.player.heal(h.amount, self)
+        self.heals = [h for h in self.heals if not h.collected]
+ 
+        # particles & text
+        for pa in self.particles: pa.update(dt)
+        self.particles = [pa for pa in self.particles if not pa.dead]
+        for ft in self.floating_text: ft.update(dt)
+        self.floating_text = [ft for ft in self.floating_text if not ft.dead]
+ 
+        # shake decay
+        if self.shake_t > 0:
+            self.shake_t -= dt
+            if self.shake_t <= 0: self.shake_amt = 0
+ 
+    # --- drawing ---
+    def draw(self):
+        # camera with shake
+        sx = sy = 0
+        if self.shake_amt > 0:
+            sx = random.uniform(-self.shake_amt, self.shake_amt)
+            sy = random.uniform(-self.shake_amt, self.shake_amt)
+        cam = (self.cam[0]+sx, self.cam[1]+sy)
+ 
+        self.draw_floor(cam)
+ 
+        # gems
+        for g in self.gems: g.draw(self.screen, cam)
+        for h in self.heals: h.draw(self.screen, cam)
+ 
+        # puddles (drawn before enemies)
+        for p in self.projectiles:
+            if getattr(p, "is_puddle", False):
+                p.draw(self.screen, cam)
+        for p in self.enemy_puddles: p.draw(self.screen, cam)
+ 
+        # enemies
+        # sort by y for slight depth feel
+        self.enemies.sort(key=lambda e: e.y)
+        for e in self.enemies: e.draw(self.screen, cam)
+ 
+        # player
+        self.player.draw(self.screen, cam)
+ 
+        # projectiles (non-puddle)
+        for p in self.projectiles:
+            if not getattr(p, "is_puddle", False):
+                p.draw(self.screen, cam)
+        for p in self.enemy_projectiles: p.draw(self.screen, cam)
+ 
+        # particles
+        for pa in self.particles: pa.draw(self.screen, cam)
+ 
+        # floating text
+        for ft in self.floating_text:
+            font = self.font_med if ft.size <= 18 else self.font_big
+            s = font.render(ft.text, True, ft.color)
+            t = clamp(ft.life / ft.max_life, 0, 1)
+            s.set_alpha(int(255*t))
+            self.screen.blit(s, (ft.x - cam[0] - s.get_width()/2, ft.y - cam[1]))
+ 
+        self.draw_hud()
+ 
+        if self.paused: self.draw_overlay("PAUSED", "ESC to resume")
+        if self.choosing_upgrade: self.draw_upgrade_panel()
+        if self.game_over: self.draw_overlay("DOGUINHO FELL", "R to restart")
+        if self.victory: self.draw_overlay("YOU SURVIVED", "R to play again")
+ 
+    def draw_floor(self, cam):
+        self.screen.fill(COL_FLOOR_A)
+        tile = 80
+        ox = int(cam[0]) % tile
+        oy = int(cam[1]) % tile
+        # tile grid
+        for gx in range(-1, WIDTH//tile + 2):
+            for gy in range(-1, HEIGHT//tile + 2):
+                wx = gx*tile + (int(cam[0])//tile)*tile
+                wy = gy*tile + (int(cam[1])//tile)*tile
+                rx = wx - cam[0]; ry = wy - cam[1]
+                if ((wx//tile + wy//tile) % 2) == 0:
+                    pygame.draw.rect(self.screen, COL_FLOOR_B,
+                        (rx, ry, tile, tile))
+        # grout lines
+        for gx in range(0, WIDTH+tile, tile):
+            x = gx - (cam[0] % tile)
+            pygame.draw.line(self.screen, COL_GROUT, (x, 0), (x, HEIGHT), 1)
+        for gy in range(0, HEIGHT+tile, tile):
+            y = gy - (cam[1] % tile)
+            pygame.draw.line(self.screen, COL_GROUT, (0, y), (WIDTH, y), 1)
+ 
+    def draw_hud(self):
+        # Top bar
+        pygame.draw.rect(self.screen, COL_UI_BG, (0, 0, WIDTH, 56))
+        pygame.draw.line(self.screen, COL_UI_BORDER, (0, 56), (WIDTH, 56), 2)
+ 
+        # HP bar
+        x, y = 16, 12
+        bw = 240; bh = 14
+        pygame.draw.rect(self.screen, (60,40,40), (x, y, bw, bh))
+        ratio = clamp(self.player.hp / self.player.max_hp, 0, 1)
+        pygame.draw.rect(self.screen, COL_HP, (x, y, int(bw*ratio), bh))
+        pygame.draw.rect(self.screen, COL_UI_BORDER, (x, y, bw, bh), 2)
+        s = self.font_small.render(
+            f"HP {int(self.player.hp)}/{int(self.player.max_hp)}", True, COL_WHITE)
+        self.screen.blit(s, (x+6, y-2))
+ 
+        # XP bar
+        y2 = y + 18
+        pygame.draw.rect(self.screen, (30,40,60), (x, y2, bw, 10))
+        rxp = clamp(self.xp / self.xp_to_next, 0, 1)
+        pygame.draw.rect(self.screen, COL_XP, (x, y2, int(bw*rxp), 10))
+        pygame.draw.rect(self.screen, COL_UI_BORDER, (x, y2, bw, 10), 1)
+        s = self.font_small.render(f"LVL {self.level}", True, COL_WHITE)
+        self.screen.blit(s, (x+bw+8, y2-4))
+ 
+        # Timer
+        mm = int(self.time)//60; ss = int(self.time)%60
+        s = self.font_big.render(f"{mm:02d}:{ss:02d}", True, COL_WHITE)
+        self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 10))
+ 
+        # Kill count
+        s = self.font_small.render(f"Snacks Smushed: {self.kill_count}", True, COL_WHITE)
+        self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 38))
+ 
+        # Weapons icons (right)
+        wx = WIDTH - 16
+        for w in reversed(self.weapons):
+            wx -= 44
+            pygame.draw.rect(self.screen, (50,40,60), (wx, 8, 40, 40), border_radius=6)
+            pygame.draw.rect(self.screen, COL_UI_BORDER, (wx, 8, 40, 40), 2, border_radius=6)
+            self._draw_weapon_icon(w, wx+20, 28)
+            ls = self.font_small.render(f"L{w.level}", True, COL_WHITE)
+            self.screen.blit(ls, (wx+26, 32))
+        # passives
+        if self.passives:
+            px = WIDTH - 16
+            for p in reversed(self.passives):
+                px -= 30
+                pygame.draw.circle(self.screen, (60,55,75), (px, 70), 12)
+                pygame.draw.circle(self.screen, COL_UI_BORDER, (px, 70), 12, 2)
+                txt = p.name[0]
+                ts = self.font_small.render(txt, True, COL_WHITE)
+                self.screen.blit(ts, (px-ts.get_width()//2, 64))
+                ls = self.font_small.render(f"{p.level}", True, COL_MUSTARD)
+                self.screen.blit(ls, (px-4, 80))
+ 
+    def _draw_weapon_icon(self, w, cx, cy):
+        if isinstance(w, MayoGun):
+            pygame.draw.circle(self.screen, COL_MAYO, (cx, cy), 9)
+            pygame.draw.circle(self.screen, COL_DARK, (cx, cy), 9, 1)
+        elif isinstance(w, BoomerangCroissant):
+            pts = [(cx+math.cos(a)*9, cy+math.sin(a)*5) for a in [0,1,2,3,4,5]]
+            pygame.draw.polygon(self.screen, COL_BUN, pts)
+            pygame.draw.polygon(self.screen, COL_BROWN, pts, 1)
+        elif isinstance(w, CreamCheese):
+            pygame.draw.circle(self.screen, COL_CREAM, (cx, cy), 9)
+            pygame.draw.circle(self.screen, COL_DARK, (cx, cy), 9, 1)
+        elif isinstance(w, SpicySauce):
+            pygame.draw.polygon(self.screen, COL_SPICY,
+                [(cx,cy-9),(cx+8,cy+4),(cx-8,cy+4)])
+        elif isinstance(w, KetchupSplatter):
+            pygame.draw.circle(self.screen, COL_KETCHUP, (cx, cy+2), 8)
+            pygame.draw.circle(self.screen, COL_KETCHUP, (cx-6, cy-3), 3)
+            pygame.draw.circle(self.screen, COL_KETCHUP, (cx+6, cy-2), 4)
+        elif isinstance(w, PepperoniShield):
+            pygame.draw.circle(self.screen, COL_PEPPERONI, (cx, cy), 9)
+            for ox,oy in [(-3,-2),(3,-1),(0,3)]:
+                pygame.draw.circle(self.screen, (130,30,30), (cx+ox, cy+oy), 1)
+        elif isinstance(w, SausageRPG):
+            pygame.draw.ellipse(self.screen, COL_SAUSAGE, (cx-10, cy-4, 20, 8))
+            pygame.draw.ellipse(self.screen, COL_SAUSAGE_D, (cx-10, cy-4, 20, 8), 1)
+ 
+    def draw_overlay(self, title, sub):
+        s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        s.fill((0,0,0,160))
+        self.screen.blit(s, (0,0))
+        t = self.font_huge.render(title, True, COL_MUSTARD)
+        self.screen.blit(t, (WIDTH//2-t.get_width()//2, HEIGHT//2-60))
+        u = self.font_big.render(sub, True, COL_WHITE)
+        self.screen.blit(u, (WIDTH//2-u.get_width()//2, HEIGHT//2+10))
+ 
+    def draw_upgrade_panel(self):
+        s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        s.fill((0,0,0,180))
+        self.screen.blit(s, (0,0))
+        title = self.font_huge.render("LEVEL UP!", True, COL_MUSTARD)
+        self.screen.blit(title, (WIDTH//2-title.get_width()//2, 80))
+        sub = self.font_med.render("Choose an upgrade (press 1, 2, or 3)", True, COL_WHITE)
+        self.screen.blit(sub, (WIDTH//2-sub.get_width()//2, 140))
+ 
+        if not self.upgrade_choices:
+            done = self.font_big.render("Nothing more to learn. Press any number.", True, COL_WHITE)
+            self.screen.blit(done, (WIDTH//2-done.get_width()//2, HEIGHT//2))
+            return
+ 
+        card_w = 280; card_h = 320
+        gap = 30
+        total = card_w * len(self.upgrade_choices) + gap * (len(self.upgrade_choices)-1)
+        x0 = WIDTH//2 - total//2
+        y0 = HEIGHT//2 - card_h//2 + 20
+        for i, (kind, obj) in enumerate(self.upgrade_choices):
+            cx = x0 + i*(card_w+gap)
+            pygame.draw.rect(self.screen, COL_UI_BG, (cx, y0, card_w, card_h), border_radius=10)
+            pygame.draw.rect(self.screen, COL_UI_BORDER, (cx, y0, card_w, card_h), 3, border_radius=10)
+            # number
+            num = self.font_huge.render(str(i+1), True, COL_MUSTARD)
+            self.screen.blit(num, (cx+16, y0+8))
+            # name + type
+            if kind == "new_w":
+                name = obj.name; desc = obj.desc; typ = "NEW WEAPON"
+                # icon
+                w_inst = obj()
+                self._draw_weapon_icon(w_inst, cx+card_w//2, y0+100)
+            elif kind == "upgrade_w":
+                name = obj.name; desc = obj.desc; typ = f"WEAPON LVL {obj.level} -> {obj.level+1}"
+                self._draw_weapon_icon(obj, cx+card_w//2, y0+100)
+            elif kind == "new_p":
+                name = obj.name; desc = obj.desc; typ = "NEW PASSIVE"
+            elif kind == "upgrade_p":
+                name = obj.name; desc = obj.desc; typ = f"PASSIVE LVL {obj.level} -> {obj.level+1}"
+ 
+            ts = self.font_small.render(typ, True, COL_XP if "WEAPON" in typ else COL_MUSTARD)
+            self.screen.blit(ts, (cx+card_w//2-ts.get_width()//2, y0+50))
+            ns = self.font_big.render(name, True, COL_WHITE)
+            self.screen.blit(ns, (cx+card_w//2-ns.get_width()//2, y0+140))
+            # description wrap
+            self._wrap_text(desc, self.font_small, cx+16, y0+200, card_w-32, COL_WHITE)
+ 
+    def _wrap_text(self, text, font, x, y, max_w, color):
+        words = text.split()
+        line = ""
+        ly = y
+        for w in words:
+            test = (line + " " + w).strip()
+            if font.size(test)[0] > max_w:
+                surf = font.render(line, True, color)
+                self.screen.blit(surf, (x, ly))
+                ly += font.get_linesize()
+                line = w
+            else:
+                line = test
+        if line:
+            surf = font.render(line, True, color)
+            self.screen.blit(surf, (x, ly))
+ 
+ 
+# ============================================================
+#  TITLE / MAIN
+# ============================================================
+def main():
+    pygame.init()
+    pygame.display.set_caption("Doguinho Survivors")
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    game = Game(screen)
+    # Brief intro screen
+    intro = True
+    font_big = pygame.font.SysFont("Arial", 56, bold=True)
+    font_med = pygame.font.SysFont("Arial", 22, bold=True)
+    font_sm  = pygame.font.SysFont("Arial", 16)
+    clock = pygame.time.Clock()
+    while intro:
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:
+                pygame.quit(); sys.exit(0)
+            elif ev.type == pygame.KEYDOWN:
+                intro = False
+        screen.fill(COL_FLOOR_A)
+        # decorative hotdog
+        pygame.draw.ellipse(screen, COL_BUN, (WIDTH//2-90, 280, 180, 80))
+        pygame.draw.ellipse(screen, COL_BROWN, (WIDTH//2-90, 280, 180, 80), 4)
+        pygame.draw.ellipse(screen, COL_SAUSAGE, (WIDTH//2-78, 300, 156, 50))
+        pygame.draw.ellipse(screen, COL_SAUSAGE_D, (WIDTH//2-78, 300, 156, 50), 3)
+        pts = []
+        for i in range(-66, 67, 6):
+            pts.append((WIDTH//2 + i, 296 + math.sin(i*0.4 + pygame.time.get_ticks()*0.003)*6))
+        pygame.draw.lines(screen, COL_MUSTARD, False, pts, 5)
+        # title
+        t = font_big.render("DOGUINHO SURVIVORS", True, COL_KETCHUP)
+        screen.blit(t, (WIDTH//2-t.get_width()//2, 120))
+        sub = font_med.render("A hotdog vs. the snack apocalypse.", True, COL_DARK)
+        screen.blit(sub, (WIDTH//2-sub.get_width()//2, 200))
+        ctrl = font_sm.render("WASD/Arrows move  -  weapons auto-fire  -  1/2/3 pick upgrades  -  ESC pause", True, COL_DARK)
+        screen.blit(ctrl, (WIDTH//2-ctrl.get_width()//2, 440))
+        prompt = font_med.render("Press any key to escape the lunch line", True, COL_DARK)
+        a = abs(math.sin(pygame.time.get_ticks()*0.003))
+        prompt.set_alpha(int(120 + 135*a))
+        screen.blit(prompt, (WIDTH//2-prompt.get_width()//2, 500))
+        pygame.display.flip()
+        clock.tick(60)
+    game.run()
+ 
+ 
+if __name__ == "__main__":
+    main()
