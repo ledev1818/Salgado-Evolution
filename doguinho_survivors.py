@@ -18,6 +18,7 @@ EXECUTAR
   python pygame.py
 """
 import math
+import os
 import random
 import sys
 from dataclasses import dataclass, field
@@ -1022,12 +1023,39 @@ class MaggotSausage(Enemy):
  
  
 # ============================================================
+#  PLAYER SPRITES
+# ============================================================
+_PLAYER_SPRITES = None
+_SPRITE_W, _SPRITE_H = 150, 108  # 3x original size (50x36)
+
+def _load_player_sprites():
+    global _PLAYER_SPRITES
+    if _PLAYER_SPRITES is not None:
+        return _PLAYER_SPRITES
+    base = os.path.dirname(os.path.abspath(__file__))
+    keys = ["doguinho_normal", "doguinho_abaixado", "doguinho_direito", "doguinho_esquerdo"]
+    normal = {}
+    iframe = {}
+    for k in keys:
+        raw = pygame.image.load(os.path.join(base, f"{k}.png")).convert_alpha()
+        scaled = pygame.transform.scale(raw, (_SPRITE_W, _SPRITE_H))
+        normal[k] = scaled
+        tinted = scaled.copy()
+        overlay = pygame.Surface((_SPRITE_W, _SPRITE_H), pygame.SRCALPHA)
+        overlay.fill((255, 255, 255, 110))
+        tinted.blit(overlay, (0, 0))
+        iframe[k] = tinted
+    _PLAYER_SPRITES = {"normal": normal, "iframe": iframe}
+    return _PLAYER_SPRITES
+
+
+# ============================================================
 #  PLAYER
 # ============================================================
 class Player:
     def __init__(self, x, y):
         self.x=x; self.y=y
-        self.radius=16
+        self.radius=48
         self.hp=100; self.max_hp_base=100; self.max_hp_bonus=0
         self.speed_base=240; self.speed_mult=1.0
         self.iframe=0.0
@@ -1039,6 +1067,9 @@ class Player:
         self.facing = 1
         self.bob = 0.0
         self.walk_t = 0.0
+        self.is_moving = False
+        self.anim_t = 0.0
+        self.anim_frame = 0
     @property
     def max_hp(self): return self.max_hp_base + self.max_hp_bonus
     @property
@@ -1079,47 +1110,35 @@ class Player:
         if nx != 0: self.facing = 1 if nx > 0 else -1
         self.x += nx * self.speed * dt
         self.y += ny * self.speed * dt
-        if nx != 0 or ny != 0:
+        self.is_moving = (nx != 0 or ny != 0)
+        if self.is_moving:
             self.walk_t += dt
             self.bob = math.sin(self.walk_t * 14) * 2
+            self.anim_t += dt
+            self.anim_frame = int(self.anim_t / 0.15) % 2
         else:
             self.bob *= 0.85
+            self.anim_t += dt
+            self.anim_frame = int(self.anim_t / 0.5) % 2
  
     def draw(self, surf, cam):
-        x=int(self.x-cam[0]); y=int(self.y-cam[1] + self.bob)
-        # Doguinho: hotdog body
-        # bottom bun
-        pygame.draw.ellipse(surf, COL_BUN, (x-22, y-2, 44, 18))
-        pygame.draw.ellipse(surf, COL_BROWN, (x-22, y-2, 44, 18), 2)
-        # sausage
-        pygame.draw.ellipse(surf, COL_SAUSAGE, (x-20, y-8, 40, 14))
-        pygame.draw.ellipse(surf, COL_SAUSAGE_D, (x-20, y-8, 40, 14), 2)
-        # mustard squiggle on top
-        sq_y = y - 10
-        pts = []
-        for i in range(-18, 19, 4):
-            pts.append((x + i, sq_y + math.sin(i*0.6 + self.walk_t*4)*2))
-        if len(pts) > 1:
-            pygame.draw.lines(surf, COL_MUSTARD, False, pts, 3)
-        # eyes
-        ex = x + 8*self.facing
-        pygame.draw.circle(surf, COL_WHITE, (ex-3, y-5), 4)
-        pygame.draw.circle(surf, COL_WHITE, (ex+3, y-5), 4)
-        pygame.draw.circle(surf, COL_DARK, (ex-3+self.facing, y-5), 2)
-        pygame.draw.circle(surf, COL_DARK, (ex+3+self.facing, y-5), 2)
-        # legs
-        leg_phase = math.sin(self.walk_t * 14)
-        pygame.draw.line(surf, COL_BUN, (x-8, y+15), (x-8, y+22 + int(leg_phase*2)), 4)
-        pygame.draw.line(surf, COL_BUN, (x+8, y+15), (x+8, y+22 - int(leg_phase*2)), 4)
-        pygame.draw.line(surf, COL_BROWN, (x-8, y+15), (x-8, y+22 + int(leg_phase*2)), 1)
-        pygame.draw.line(surf, COL_BROWN, (x+8, y+15), (x+8, y+22 - int(leg_phase*2)), 1)
-        # iframe flash
-        if self.iframe > 0 and int(self.iframe*20) % 2 == 0:
-            s = pygame.Surface((50, 36), pygame.SRCALPHA)
-            s.fill((255,255,255,80))
-            surf.blit(s, (x-25, y-12))
-        # pickup radius hint (very faint)
-        # pygame.draw.circle(surf, (255,255,255,30), (x,y), int(self.pickup_radius), 1)
+        x = int(self.x - cam[0])
+        y = int(self.y - cam[1] + self.bob)
+        sprites = _load_player_sprites()
+
+        if self.is_moving:
+            frame_keys = ["doguinho_direito", "doguinho_esquerdo"]
+        else:
+            frame_keys = ["doguinho_normal", "doguinho_abaixado"]
+        key = frame_keys[self.anim_frame]
+
+        use_iframe = self.iframe > 0 and int(self.iframe * 20) % 2 == 0
+        img = sprites["iframe"][key] if use_iframe else sprites["normal"][key]
+
+        if self.facing == -1:
+            img = pygame.transform.flip(img, True, False)
+
+        surf.blit(img, (x - _SPRITE_W // 2, y - _SPRITE_H // 2))
  
  
 # ============================================================
