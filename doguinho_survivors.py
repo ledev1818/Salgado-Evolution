@@ -1,20 +1,20 @@
 ﻿"""
 ================================================================
   DOGUINHO SURVIVORS
-  A Vampire Survivors-style roguelite starring a runaway hotdog.
+  Um roguelite estilo Vampire Survivors com um cachorro-quente fujão.
 ================================================================
- 
-CONTROLS
-  WASD / Arrow Keys ........ Move
-  ESC ...................... Pause / Quit pause
-  1, 2, 3 .................. Pick an upgrade during level-up
-  R ........................ Restart after game over
-  F ........................ Toggle fullscreen
- 
-REQUIREMENTS
+
+CONTROLES
+  WASD / Setas do Teclado .. Mover
+  ESC ...................... Pausar / Sair da pausa
+  1, 2, 3 .................. Escolher melhoria ao subir de nível
+  R ........................ Reiniciar após game over
+  F ........................ Alternar tela cheia
+
+REQUISITOS
   pip install pygame
- 
-RUN
+
+EXECUTAR
   python pygame.py
 """
 import math
@@ -230,8 +230,8 @@ class Weapon:
  
  
 class MayoGun(Weapon):
-    name = "Mayo Gun"
-    desc = "Fires creamy splashes that pop a single target."
+    name = "Pistola de Maionese"
+    desc = "Dispara rajadas cremosas que atingem um alvo por vez."
     def get_cooldown(self):
         return max(0.18, 0.55 - (self.level-1)*0.07)
     def fire(self, game):
@@ -259,8 +259,8 @@ class MayoGun(Weapon):
  
  
 class BoomerangCroissant(Weapon):
-    name = "Boomerang Croissant"
-    desc = "A flaky pastry that loops out and curves back, piercing all."
+    name = "Croissant Bumerangue"
+    desc = "Uma massa folhada que vai e volta perfurando todos os inimigos."
     def get_cooldown(self):
         return max(1.4, 2.6 - (self.level-1)*0.25)
     def fire(self, game):
@@ -311,8 +311,8 @@ class BoomerangCroissant(Weapon):
  
  
 class CreamCheese(Weapon):
-    name = "Cream Cheese"
-    desc = "Spreads sticky chunks that slow enemies who touch them."
+    name = "Requeijão"
+    desc = "Lança pedaços grudhentos que deixam os inimigos mais lentos."
     def get_cooldown(self):
         return max(1.4, 2.2 - (self.level-1)*0.15)
     def fire(self, game):
@@ -357,8 +357,8 @@ class CreamCheese(Weapon):
  
  
 class SpicySauce(Weapon):
-    name = "Spicy Sauce"
-    desc = "Hot pepper splash, sears foes with damage over time."
+    name = "Molho Apimentado"
+    desc = "Respingo ardente que causa dano contínuo aos inimigos."
     def get_cooldown(self):
         return max(0.6, 1.2 - (self.level-1)*0.12)
     def fire(self, game):
@@ -383,8 +383,8 @@ class SpicySauce(Weapon):
  
  
 class KetchupSplatter(Weapon):
-    name = "Ketchup Splatter"
-    desc = "Drops a damaging puddle of ketchup at your feet."
+    name = "Poça de Ketchup"
+    desc = "Cria uma poça de ketchup danosa sob seus pés."
     def get_cooldown(self):
         return max(1.8, 3.0 - (self.level-1)*0.25)
     def fire(self, game):
@@ -417,8 +417,8 @@ class KetchupSplatter(Weapon):
  
  
 class PepperoniShield(Weapon):
-    name = "Pepperoni Shield"
-    desc = "Rotating ring of pepperoni slices that shreds anything nearby."
+    name = "Escudo de Calabresa"
+    desc = "Anel giratório de fatias de calabresa que destroça tudo por perto."
     def __init__(self):
         super().__init__()
         self.cooldown = 999  # this weapon updates separately
@@ -459,8 +459,8 @@ class PepperoniShield(Weapon):
  
  
 class SausageRPG(Weapon):
-    name = "Sausage RPG"
-    desc = "Launches an exploding sausage that detonates in a splashy blast."
+    name = "RPG de Salsicha"
+    desc = "Dispara uma salsicha explosiva que detona com um estouro grandioso."
     def get_cooldown(self):
         return max(1.8, 3.2 - (self.level-1)*0.25)
     def fire(self, game):
@@ -525,24 +525,24 @@ class Passive:
     def apply(self, player): pass
  
 class ExtraBun(Passive):
-    name="Extra Bun"; desc="+20 max HP per level. Heals on pickup."
+    name="Pão Extra"; desc="+20 de HP máximo por nível. Cura ao pegar."
     def apply(self, player):
         bonus = 20 * self.level
         player.max_hp_bonus = bonus
 class SteamHeat(Passive):
-    name="Steam Heat"; desc="+8% move speed per level."
+    name="Calor a Vapor"; desc="+8% de velocidade de movimento por nível."
     def apply(self, player):
         player.speed_mult = 1.0 + 0.08*self.level
 class SesameSeeds(Passive):
-    name="Sesame Seeds"; desc="+1 projectile chance per level (where applicable)."
+    name="Sementes de Gergelim"; desc="+1 projétil extra por nível (onde aplicável)."
     def apply(self, player):
         player.proj_bonus = self.level
 class PlasticStraw(Passive):
-    name="Plastic Straw"; desc="+25% pickup radius per level."
+    name="Canudo de Plástico"; desc="+25% de raio de coleta por nível."
     def apply(self, player):
         player.pickup_mult = 1.0 + 0.25*self.level
 class SaltAndPepper(Passive):
-    name="Salt and Pepper"; desc="+6% crit chance & +20% crit damage per level."
+    name="Sal e Pimenta"; desc="+6% de chance de crítico e +20% de dano crítico por nível."
     def apply(self, player):
         player.crit_chance = 0.06 * self.level
         player.crit_mult = 1.5 + 0.2*self.level
@@ -650,7 +650,7 @@ class CheeseBreadBite(Enemy):
     """Pão de Queijo - fast bouncy swarmer."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=10*scale, speed=140, dmg=8,
-                         radius=14, color=COL_CHEESE, name="Cheese Bread", xp=1)
+                         radius=14, color=COL_CHEESE, name="Pão de Queijo", xp=1)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*2)
         pygame.draw.circle(surf, COL_CHEESE, (x,y), self.radius)
@@ -669,7 +669,7 @@ class CocaColaFizzer(Enemy):
     """Soda can that fires cola jets at range."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=30*scale, speed=80, dmg=10,
-                         radius=18, color=COL_RED, name="Coca-Cola Fizzer", xp=2)
+                         radius=18, color=COL_RED, name="Borbulhão de Coca-Cola", xp=2)
         self.fire_t = random.uniform(1.0, 2.5)
     def ai(self, dt, game):
         # Keep some distance, fire periodically
@@ -715,7 +715,7 @@ class ChickenCroquette(Enemy):
     """Crispy charger. Splashes oil on death."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=55*scale, speed=110, dmg=14,
-                         radius=18, color=COL_BUN, name="Chicken Croquette", xp=3)
+                         radius=18, color=COL_BUN, name="Coxinha", xp=3)
     def take_damage(self, dmg, game, crit=False, knock=None):
         super().take_damage(dmg, game, crit, knock)
         if self.dead:
@@ -750,7 +750,7 @@ class MeatSfihaStomper(Enemy):
     """Elite: lobs meat projectiles, slow but tough."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=320*scale, speed=55, dmg=18,
-                         radius=26, color=COL_BROWN, name="Meat Sfiha", xp=12)
+                         radius=26, color=COL_BROWN, name="Esfiha de Carne", xp=12)
         self.is_elite=True
         self.fire_t = 1.5
     def ai(self, dt, game):
@@ -788,7 +788,7 @@ class HoneyBreadHoverer(Enemy):
     """Elite: drops slowing honey pools."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=240*scale, speed=75, dmg=15,
-                         radius=22, color=COL_HONEY, name="Honey Bread", xp=10)
+                         radius=22, color=COL_HONEY, name="Pão de Mel", xp=10)
         self.is_elite=True
         self.drop_t = 1.0
     def ai(self, dt, game):
@@ -822,7 +822,7 @@ class KingCalabrese(Enemy):
     """Miniboss: spinning pizza shooting slices and detaching pepperoni minions."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=2200*scale, speed=70, dmg=22,
-                         radius=46, color=COL_KETCHUP, name="King Calabrese", xp=80)
+                         radius=46, color=COL_KETCHUP, name="Rei Calabresa", xp=80)
         self.is_boss=True
         self.spin = 0.0
         self.shot_t = 0.8
@@ -882,7 +882,7 @@ class KingCalabrese(Enemy):
 class PepperoniMinion(Enemy):
     def __init__(self, x, y):
         super().__init__(x, y, hp=18, speed=180, dmg=8,
-                         radius=10, color=COL_PEPPERONI, name="Pepperoni", xp=1)
+                         radius=10, color=COL_PEPPERONI, name="Calabresinha", xp=1)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
         pygame.draw.circle(surf, COL_PEPPERONI, (x,y), 10)
@@ -896,7 +896,7 @@ class ChickenPieMatron(Enemy):
     """Miniboss: golden pie, spawns Croquette minions and breathes steam."""
     def __init__(self, x, y, scale=1.0):
         super().__init__(x, y, hp=2600*scale, speed=55, dmg=24,
-                         radius=44, color=COL_BUN, name="Chicken Pie Matron", xp=90)
+                         radius=44, color=COL_BUN, name="Matriarca da Empadinha", xp=90)
         self.is_boss=True
         self.minion_t = 3.5
         self.steam_t = 4.0
@@ -948,7 +948,7 @@ class SpoiledHotdog(Enemy):
     """FINAL BOSS - colossal moldy doppelganger of Doguinho."""
     def __init__(self, x, y):
         super().__init__(x, y, hp=12000, speed=50, dmg=30,
-                         radius=70, color=COL_MOLD, name="The Spoiled Hotdog", xp=500)
+                         radius=70, color=COL_MOLD, name="O Cachorro-Quente Estragado", xp=500)
         self.is_boss=True
         self.phase = 1
         self.shot_t = 1.0
@@ -1012,7 +1012,7 @@ class SpoiledHotdog(Enemy):
 class MaggotSausage(Enemy):
     def __init__(self, x, y):
         super().__init__(x, y, hp=28, speed=160, dmg=10,
-                         radius=12, color=COL_MOLD, name="Maggot Sausage", xp=2)
+                         radius=12, color=COL_MOLD, name="Linguiça Larvada", xp=2)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
         pygame.draw.ellipse(surf, COL_MOLD, (x-12, y-8, 24, 16))
@@ -1212,7 +1212,7 @@ class Game:
             self.enemies.append(SpoiledHotdog(sx, sy))
             self.floating_text.append(FloatingText(
                 self.player.x, self.player.y-100,
-                "THE SPOILED HOTDOG APPROACHES",
+                "O CACHORRO-QUENTE ESTRAGADO SE APROXIMA",
                 color=COL_MOLD, life=3.0, size=28))
             self.shake(12, 0.6)
  
@@ -1249,7 +1249,7 @@ class Game:
             self.enemies.append(HoneyBreadHoverer(x, y, scale))
         self.floating_text.append(FloatingText(
             self.player.x, self.player.y-80,
-            "ELITE INCOMING", color=COL_MUSTARD, life=1.6, size=22))
+            "ELITE CHEGANDO", color=COL_MUSTARD, life=1.6, size=22))
  
     def _spawn_miniboss(self, m, minute):
         x, y = self._ring_pos()
@@ -1260,7 +1260,7 @@ class Game:
             self.enemies.append(ChickenPieMatron(x, y, scale))
         self.floating_text.append(FloatingText(
             self.player.x, self.player.y-80,
-            "!! MINI-BOSS !!", color=COL_KETCHUP, life=2.0, size=24))
+            "!! MINI-CHEFE !!", color=COL_KETCHUP, life=2.0, size=24))
         self.shake(6, 0.4)
  
     # --- XP / level up ---
@@ -1279,7 +1279,7 @@ class Game:
             self.player.heal(25, self)
             self.floating_text.append(FloatingText(
                 self.player.x, self.player.y - 40,
-                "FULLY LOADED!", color=COL_MUSTARD, life=1.5, size=20))
+                "COMPLETAMENTE EQUIPADO!", color=COL_MUSTARD, life=1.5, size=20))
             return
         self.upgrade_choices = choices
         self.choosing_upgrade = True
@@ -1577,10 +1577,10 @@ class Game:
  
         self.draw_hud()
  
-        if self.paused: self.draw_overlay("PAUSED", "ESC to resume")
+        if self.paused: self.draw_overlay("PAUSADO", "ESC para continuar")
         if self.choosing_upgrade: self.draw_upgrade_panel()
-        if self.game_over: self.draw_overlay("DOGUINHO FELL", "R to restart")
-        if self.victory: self.draw_overlay("YOU SURVIVED", "R to play again")
+        if self.game_over: self.draw_overlay("DOGUINHO CAIU", "R para reiniciar")
+        if self.victory: self.draw_overlay("VOCÊ SOBREVIVEU", "R para jogar novamente")
  
     def draw_floor(self, cam):
         self.screen.fill(COL_FLOOR_A)
@@ -1617,7 +1617,7 @@ class Game:
         pygame.draw.rect(self.screen, COL_HP, (x, y, int(bw*ratio), bh))
         pygame.draw.rect(self.screen, COL_UI_BORDER, (x, y, bw, bh), 2)
         s = self.font_small.render(
-            f"HP {int(self.player.hp)}/{int(self.player.max_hp)}", True, COL_WHITE)
+            f"Vida {int(self.player.hp)}/{int(self.player.max_hp)}", True, COL_WHITE)
         self.screen.blit(s, (x+6, y-2))
  
         # XP bar
@@ -1626,7 +1626,7 @@ class Game:
         rxp = clamp(self.xp / self.xp_to_next, 0, 1)
         pygame.draw.rect(self.screen, COL_XP, (x, y2, int(bw*rxp), 10))
         pygame.draw.rect(self.screen, COL_UI_BORDER, (x, y2, bw, 10), 1)
-        s = self.font_small.render(f"LVL {self.level}", True, COL_WHITE)
+        s = self.font_small.render(f"NVL {self.level}", True, COL_WHITE)
         self.screen.blit(s, (x+bw+8, y2-4))
  
         # Timer
@@ -1635,7 +1635,7 @@ class Game:
         self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 10))
  
         # Kill count
-        s = self.font_small.render(f"Snacks Smushed: {self.kill_count}", True, COL_WHITE)
+        s = self.font_small.render(f"Lanches Esmagados: {self.kill_count}", True, COL_WHITE)
         self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 38))
  
         # Weapons icons (right)
@@ -1699,13 +1699,13 @@ class Game:
         s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         s.fill((0,0,0,180))
         self.screen.blit(s, (0,0))
-        title = self.font_huge.render("LEVEL UP!", True, COL_MUSTARD)
+        title = self.font_huge.render("SUBIU DE NÍVEL!", True, COL_MUSTARD)
         self.screen.blit(title, (WIDTH//2-title.get_width()//2, 80))
-        sub = self.font_med.render("Choose an upgrade (press 1, 2, or 3)", True, COL_WHITE)
+        sub = self.font_med.render("Escolha uma melhoria (pressione 1, 2 ou 3)", True, COL_WHITE)
         self.screen.blit(sub, (WIDTH//2-sub.get_width()//2, 140))
  
         if not self.upgrade_choices:
-            done = self.font_big.render("Nothing more to learn. Press any number.", True, COL_WHITE)
+            done = self.font_big.render("Nada mais para aprender. Pressione qualquer número.", True, COL_WHITE)
             self.screen.blit(done, (WIDTH//2-done.get_width()//2, HEIGHT//2))
             return
  
@@ -1723,19 +1723,19 @@ class Game:
             self.screen.blit(num, (cx+16, y0+8))
             # name + type
             if kind == "new_w":
-                name = obj.name; desc = obj.desc; typ = "NEW WEAPON"
+                name = obj.name; desc = obj.desc; typ = "NOVA ARMA"
                 # icon
                 w_inst = obj()
                 self._draw_weapon_icon(w_inst, cx+card_w//2, y0+100)
             elif kind == "upgrade_w":
-                name = obj.name; desc = obj.desc; typ = f"WEAPON LVL {obj.level} -> {obj.level+1}"
+                name = obj.name; desc = obj.desc; typ = f"ARMA NVL {obj.level} -> {obj.level+1}"
                 self._draw_weapon_icon(obj, cx+card_w//2, y0+100)
             elif kind == "new_p":
-                name = obj.name; desc = obj.desc; typ = "NEW PASSIVE"
+                name = obj.name; desc = obj.desc; typ = "NOVO PASSIVO"
             elif kind == "upgrade_p":
-                name = obj.name; desc = obj.desc; typ = f"PASSIVE LVL {obj.level} -> {obj.level+1}"
+                name = obj.name; desc = obj.desc; typ = f"PASSIVO NVL {obj.level} -> {obj.level+1}"
  
-            ts = self.font_small.render(typ, True, COL_XP if "WEAPON" in typ else COL_MUSTARD)
+            ts = self.font_small.render(typ, True, COL_XP if "ARMA" in typ else COL_MUSTARD)
             self.screen.blit(ts, (cx+card_w//2-ts.get_width()//2, y0+50))
             ns = self.font_big.render(name, True, COL_WHITE)
             self.screen.blit(ns, (cx+card_w//2-ns.get_width()//2, y0+140))
@@ -1793,11 +1793,11 @@ def main():
         # title
         t = font_big.render("DOGUINHO SURVIVORS", True, COL_KETCHUP)
         screen.blit(t, (WIDTH//2-t.get_width()//2, 120))
-        sub = font_med.render("A hotdog vs. the snack apocalypse.", True, COL_DARK)
+        sub = font_med.render("Um cachorro-quente vs. o apocalipse dos lanches.", True, COL_DARK)
         screen.blit(sub, (WIDTH//2-sub.get_width()//2, 200))
-        ctrl = font_sm.render("WASD/Arrows move  -  weapons auto-fire  -  1/2/3 pick upgrades  -  ESC pause", True, COL_DARK)
+        ctrl = font_sm.render("WASD/Setas para mover  -  armas atiram sozinhas  -  1/2/3 escolher melhorias  -  ESC pausar", True, COL_DARK)
         screen.blit(ctrl, (WIDTH//2-ctrl.get_width()//2, 440))
-        prompt = font_med.render("Press any key to escape the lunch line", True, COL_DARK)
+        prompt = font_med.render("Pressione qualquer tecla para escapar da fila do almoço", True, COL_DARK)
         a = abs(math.sin(pygame.time.get_ticks()*0.003))
         prompt.set_alpha(int(120 + 135*a))
         screen.blit(prompt, (WIDTH//2-prompt.get_width()//2, 500))
