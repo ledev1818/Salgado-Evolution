@@ -220,12 +220,26 @@ class Weapon:
         self.level = 1
         self.cooldown = 1.0
         self.timer = 0.0
-    def upgrade(self): self.level = min(self.max_level, self.level + 1)
+        self.damage_mult = 1.0
+        self.cooldown_mult = 1.0
+        self.extra_shots = 0
+        self.total_upgrades = 0
+    def upgrade(self):
+        old_level = self.level
+        self.level = min(self.max_level, self.level + 1)
+        if self.level > old_level:
+            self.total_upgrades += 1
+            if old_level % 2 == 1:            # impar -> par: velocidade de disparo
+                self.cooldown_mult = max(0.35, self.cooldown_mult * 0.80)
+            else:                              # par -> impar: dano
+                self.damage_mult *= 1.25
+            if self.total_upgrades % 3 == 0:  # a cada 3 melhorias: +1 projetil
+                self.extra_shots += 1
     def update(self, dt, game):
         self.timer -= dt
         if self.timer <= 0:
             self.fire(game)
-            self.timer = self.get_cooldown()
+            self.timer = self.get_cooldown() * self.cooldown_mult
     def get_cooldown(self): return self.cooldown
     def fire(self, game): pass
  
@@ -240,8 +254,8 @@ class MayoGun(Weapon):
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 700
-        dmg = 8 + (self.level-1)*4
-        shots = 1 + (self.level-1)//3   # 1, then 2 at lvl4
+        dmg = (8 + (self.level-1)*4) * self.damage_mult
+        shots = 1 + (self.level-1)//3 + self.extra_shots
         for i in range(shots):
             spread = (i - (shots-1)/2) * 0.2
             ca, sa = math.cos(spread), math.sin(spread)
@@ -271,9 +285,10 @@ class BoomerangCroissant(Weapon):
         else:
             tx, ty = game.player.x + random.choice([-1,1])*200, game.player.y
         dx, dy = vnorm(tx - game.player.x, ty - game.player.y)
-        dmg = 14 + (self.level-1)*6
+        dmg = (14 + (self.level-1)*6) * self.damage_mult
         max_dist = 320 + (self.level-1)*40
         spd = 480
+        n_boom = 1 + self.extra_shots
         def upd(p, dt):
             # state: out then back
             p.x += p.vx * dt; p.y += p.vy * dt
@@ -295,20 +310,30 @@ class BoomerangCroissant(Weapon):
                 p._cleared = True
         def draw_cr(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            pts=[]
-            for k in range(8):
-                a = p.angle + k*math.pi/4
-                rr = 14 if k%2==0 else 8
-                pts.append((x+math.cos(a)*rr, y+math.sin(a)*rr))
-            pygame.draw.polygon(surf, COL_BUN, pts)
-            pygame.draw.polygon(surf, COL_BROWN, pts, 2)
-        p = Projectile(
-            game.player.x, game.player.y, dx*spd, dy*spd,
-            damage=dmg, life=4.0, radius=16, pierce=999,
-            update_fn=upd, draw_fn=draw_cr)
-        p._sx = game.player.x; p._sy = game.player.y
-        p._returning = False; p._cleared = False
-        game.projectiles.append(p)
+            a = p.angle
+            r_out = 15
+            outer = [(x+math.cos(a-1.15+t*2.3)*r_out,
+                      y+math.sin(a-1.15+t*2.3)*r_out) for t in [i/9 for i in range(10)]]
+            inner = [(x+math.cos(a-0.75+t*1.5)*(r_out-7)+math.cos(a)*5,
+                      y+math.sin(a-0.75+t*1.5)*(r_out-7)+math.sin(a)*5) for t in [i/9 for i in range(10)]]
+            poly = outer + list(reversed(inner))
+            pygame.draw.polygon(surf, (175,120,42), poly)
+            pygame.draw.polygon(surf, COL_BUN, [(x+(px-x)*0.85,y+(py-y)*0.85) for px,py in poly])
+            pygame.draw.circle(surf, (255,235,160),
+                (int(x+math.cos(a+0.5)*(r_out-5)), int(y+math.sin(a+0.5)*(r_out-5))), 2)
+            pygame.draw.polygon(surf, COL_BROWN, poly, 2)
+        for k in range(n_boom):
+            spread = (k - (n_boom-1)/2) * 0.38
+            ca, sa = math.cos(spread), math.sin(spread)
+            vx = (dx*ca - dy*sa) * spd
+            vy = (dx*sa + dy*ca) * spd
+            p = Projectile(
+                game.player.x, game.player.y, vx, vy,
+                damage=dmg, life=4.0, radius=16, pierce=999,
+                update_fn=upd, draw_fn=draw_cr)
+            p._sx = game.player.x; p._sy = game.player.y
+            p._returning = False; p._cleared = False
+            game.projectiles.append(p)
  
  
 class CreamCheese(Weapon):
@@ -318,8 +343,8 @@ class CreamCheese(Weapon):
         return max(1.4, 2.2 - (self.level-1)*0.15)
     def fire(self, game):
         # Lob 2-4 globs in a ring around the player
-        n = 2 + self.level // 2
-        dmg = 4 + (self.level-1)*2
+        n = 2 + self.level // 2 + self.extra_shots
+        dmg = (4 + (self.level-1)*2) * self.damage_mult
         for i in range(n):
             a = random.uniform(0, math.tau)
             dist = random.uniform(80, 220)
@@ -367,20 +392,34 @@ class SpicySauce(Weapon):
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 560
-        dmg = 6 + (self.level-1)*2
-        dot = 5 + (self.level-1)*3
+        dmg = (6 + (self.level-1)*2) * self.damage_mult
+        dot = (5 + (self.level-1)*3) * self.damage_mult
+        n_shots = 1 + self.extra_shots
         def draw_sp(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            pygame.draw.circle(surf, COL_SPICY, (x,y), p.radius)
-            pygame.draw.circle(surf, COL_KETCHUP, (x,y), p.radius, 2)
-            # flame trail
+            r = p.radius
+            pygame.draw.circle(surf, (200,60,10), (x,y), r+3)
+            pygame.draw.circle(surf, COL_KETCHUP, (x,y), r+1)
+            pygame.draw.circle(surf, COL_SPICY, (x,y), r)
+            pygame.draw.circle(surf, (255,160,40), (x,y), r-3)
+            pygame.draw.circle(surf, (255,230,80), (x,y), r-5)
+            ang_fire = math.atan2(p.vy, p.vx) + math.pi
+            for k in range(3):
+                fa = ang_fire + (k-1)*0.35
+                pygame.draw.line(surf, (255,120,20), (x,y),
+                    (int(x+math.cos(fa)*(r+4)), int(y+math.sin(fa)*(r+4))), 2)
             game.particles.append(Particle(p.x, p.y,
                 random.uniform(-30,30), random.uniform(-30,30),
                 0.3, COL_SPICY, size=4, grow=-6))
-        game.projectiles.append(Projectile(
-            game.player.x, game.player.y, dx*spd, dy*spd,
-            damage=dmg, color=COL_SPICY, radius=8, life=1.0,
-            dot=dot, dot_dur=3.0, draw_fn=draw_sp, pierce=1))
+        for k in range(n_shots):
+            spread = (k - (n_shots-1)/2) * 0.22
+            ca, sa = math.cos(spread), math.sin(spread)
+            vx = (dx*ca - dy*sa) * spd
+            vy = (dx*sa + dy*ca) * spd
+            game.projectiles.append(Projectile(
+                game.player.x, game.player.y, vx, vy,
+                damage=dmg, color=COL_SPICY, radius=8, life=1.0,
+                dot=dot, dot_dur=3.0, draw_fn=draw_sp, pierce=1))
  
  
 class KetchupSplatter(Weapon):
@@ -389,9 +428,9 @@ class KetchupSplatter(Weapon):
     def get_cooldown(self):
         return max(1.8, 3.0 - (self.level-1)*0.25)
     def fire(self, game):
-        dmg_per_sec = 12 + (self.level-1)*6
+        dmg_per_sec = (12 + (self.level-1)*6) * self.damage_mult
         radius = 70 + (self.level-1)*8
-        # Spawn at player
+        n_puddles = 1 + self.extra_shots
         def upd(p, dt):
             p._tick -= dt
             if p._tick <= 0:
@@ -401,20 +440,22 @@ class KetchupSplatter(Weapon):
                 p._ready = False
         def draw_k(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            # blobby puddle
             for blob in p._blobs:
                 bx, by, br = blob
                 pygame.draw.circle(surf, COL_KETCHUP, (x+bx, y+by), br)
             pygame.draw.circle(surf, (255,80,80), (x-radius//3, y-radius//4), radius//4)
-        p = Projectile(game.player.x, game.player.y, 0, 0,
-                       damage=dmg_per_sec*0.25, life=4.0, radius=radius,
-                       slow=0.0, draw_fn=draw_k, update_fn=upd, pierce=999)
-        p._tick = 0.25; p._ready = True
-        p._blobs = [(random.randint(-radius//2,radius//2),
-                     random.randint(-radius//2,radius//2),
-                     random.randint(radius//3, radius)) for _ in range(5)]
-        p.is_puddle = True
-        game.projectiles.append(p)
+        for k in range(n_puddles):
+            ox = random.randint(-40, 40) if k > 0 else 0
+            oy = random.randint(-40, 40) if k > 0 else 0
+            p = Projectile(game.player.x + ox, game.player.y + oy, 0, 0,
+                           damage=dmg_per_sec*0.25, life=4.0, radius=radius,
+                           slow=0.0, draw_fn=draw_k, update_fn=upd, pierce=999)
+            p._tick = 0.25; p._ready = True
+            p._blobs = [(random.randint(-radius//2,radius//2),
+                         random.randint(-radius//2,radius//2),
+                         random.randint(radius//3, radius)) for _ in range(5)]
+            p.is_puddle = True
+            game.projectiles.append(p)
  
  
 class PepperoniShield(Weapon):
@@ -425,7 +466,7 @@ class PepperoniShield(Weapon):
         self.cooldown = 999  # this weapon updates separately
     def update(self, dt, game):
         # Manage orbiters
-        target_count = 2 + self.level
+        target_count = 2 + self.level + self.extra_shots
         # spawn if needed
         existing = [p for p in game.projectiles if getattr(p, "_is_pepp", False)]
         if len(existing) < target_count:
@@ -434,7 +475,7 @@ class PepperoniShield(Weapon):
         i = len(existing)
         ang = i * (math.tau / target_count)
         radius = 90 + self.level*4
-        dmg = 6 + self.level*3
+        dmg = (6 + self.level*3) * self.damage_mult
         def upd(p, dt):
             p._ang += dt * 2.4
             r = p._r
@@ -469,20 +510,18 @@ class SausageRPG(Weapon):
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 480
-        dmg = 26 + (self.level-1)*10
+        dmg = (26 + (self.level-1)*10) * self.damage_mult
         blast_r = 90 + (self.level-1)*8
+        n_rpg = 1 + self.extra_shots
         def upd(p, dt):
             p.x += p.vx*dt; p.y += p.vy*dt
             p._spin += dt*10
-            # explode on target distance or life end via on_hit; force life expiry
             if p.life <= 0.05 and not p._exploded:
                 p._exploded = True
-                # apply blast damage to nearby enemies
                 for e in game.enemies:
                     d = math.hypot(e.x-p.x, e.y-p.y)
                     if d < blast_r:
                         e.take_damage(dmg, game, knock=(e.x-p.x, e.y-p.y, 280))
-                # particles
                 for _ in range(24):
                     a = random.uniform(0, math.tau)
                     s = random.uniform(80, 280)
@@ -497,23 +536,32 @@ class SausageRPG(Weapon):
         def draw_s(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
             ang = p._spin
-            # body
-            length = 22
-            ex = x + math.cos(ang)*length/2
-            ey = y + math.sin(ang)*length/2
-            sx2 = x - math.cos(ang)*length/2
-            sy2 = y - math.sin(ang)*length/2
-            pygame.draw.line(surf, COL_SAUSAGE_D, (sx2,sy2),(ex,ey), 14)
-            pygame.draw.line(surf, COL_SAUSAGE, (sx2,sy2),(ex,ey), 9)
-            # smoke trail
+            length = 26
+            ca, sa = math.cos(ang), math.sin(ang)
+            ex = int(x + ca*length/2); ey = int(y + sa*length/2)
+            bx = int(x - ca*length/2); by = int(y - sa*length/2)
+            perp_x, perp_y = -sa, ca
+            pygame.draw.line(surf, (100,40,15), (bx+2,by+2),(ex+2,ey+2), 14)
+            pygame.draw.line(surf, COL_SAUSAGE_D, (bx,by),(ex,ey), 14)
+            pygame.draw.line(surf, COL_SAUSAGE, (bx,by),(ex,ey), 9)
+            pygame.draw.line(surf, (230,145,105),
+                (int(bx+perp_x*3),int(by+perp_y*3)),
+                (int(ex+perp_x*3),int(ey+perp_y*3)), 3)
+            pygame.draw.circle(surf, COL_SAUSAGE_D, (bx,by), 7)
+            pygame.draw.circle(surf, COL_SAUSAGE_D, (ex,ey), 7)
             game.particles.append(Particle(p.x, p.y,
                 random.uniform(-30,30), random.uniform(-30,30),
                 0.5, (160,150,140), size=4, grow=2))
-        p = Projectile(game.player.x, game.player.y, dx*spd, dy*spd,
-                       damage=0, life=1.8, radius=12, pierce=0,
-                       update_fn=upd, draw_fn=draw_s, on_hit=explode_on_hit)
-        p._spin = math.atan2(dy, dx); p._exploded=False
-        game.projectiles.append(p)
+        for k in range(n_rpg):
+            spread = (k - (n_rpg-1)/2) * 0.28
+            ca, sa = math.cos(spread), math.sin(spread)
+            vx = (dx*ca - dy*sa) * spd
+            vy = (dx*sa + dy*ca) * spd
+            p = Projectile(game.player.x, game.player.y, vx, vy,
+                           damage=0, life=1.8, radius=12, pierce=0,
+                           update_fn=upd, draw_fn=draw_s, on_hit=explode_on_hit)
+            p._spin = math.atan2(vy, vx); p._exploded=False
+            game.projectiles.append(p)
  
  
 # ============================================================
