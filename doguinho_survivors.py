@@ -32,6 +32,7 @@ import pygame
 WIDTH, HEIGHT = 1280, 720
 FPS = 60
 RUN_LENGTH_SEC = 30 * 60   # 30 minute run
+MAX_ENEMIES = 110           # cap de inimigos normais em tela
  
 # Cafeteria palette
 COL_FLOOR_A   = (242, 232, 210)
@@ -1223,7 +1224,7 @@ class Game:
         self.time = 0.0
         self.level = 1
         self.xp = 0
-        self.xp_to_next = 5
+        self.xp_to_next = 4
         self.paused = False
         self.choosing_upgrade = False
         self.upgrade_choices = []
@@ -1264,8 +1265,9 @@ class Game:
         rate = clamp(1.0 - minute*0.07, 0.15, 1.0)
         if self.spawn_timer <= 0:
             self.spawn_timer = rate
+            non_boss = sum(1 for e in self.enemies if not e.is_boss and not e.is_elite)
             n = 1 + int(minute * 0.6)
-            for _ in range(n):
+            for _ in range(min(n, max(0, MAX_ENEMIES - non_boss))):
                 self._spawn_one(minute)
         # Elite spawns
         if int(self.time) > 0 and int(self.time) % 90 == 0 and not self.boss_spawned.get(int(self.time)):
@@ -1298,29 +1300,33 @@ class Game:
     def _spawn_one(self, minute):
         x, y = self._ring_pos()
         scale = 1.0 + minute*0.18
+        dmg_scale = min(3.0, 1.0 + minute*0.10)
+        spd_scale = min(1.6, 1.0 + minute*0.025)
         r = random.random()
         if minute < 2:
-            self.enemies.append(CheeseBreadBite(x, y, scale))
+            e = CheeseBreadBite(x, y, scale)
         elif minute < 5:
-            if r < 0.7: self.enemies.append(CheeseBreadBite(x, y, scale))
-            else:       self.enemies.append(CocaColaFizzer(x, y, scale))
+            e = CheeseBreadBite(x, y, scale) if r < 0.7 else CocaColaFizzer(x, y, scale)
         elif minute < 10:
-            if r < 0.5:   self.enemies.append(CheeseBreadBite(x, y, scale))
-            elif r < 0.8: self.enemies.append(CocaColaFizzer(x, y, scale))
-            else:         self.enemies.append(ChickenCroquette(x, y, scale))
+            if r < 0.5:   e = CheeseBreadBite(x, y, scale)
+            elif r < 0.8: e = CocaColaFizzer(x, y, scale)
+            else:         e = ChickenCroquette(x, y, scale)
         else:
-            if r < 0.35:  self.enemies.append(CheeseBreadBite(x, y, scale))
-            elif r < 0.6: self.enemies.append(CocaColaFizzer(x, y, scale))
-            elif r < 0.9: self.enemies.append(ChickenCroquette(x, y, scale))
-            else:         self.enemies.append(MaggotSausage(x, y))
+            if r < 0.35:  e = CheeseBreadBite(x, y, scale)
+            elif r < 0.6: e = CocaColaFizzer(x, y, scale)
+            elif r < 0.9: e = ChickenCroquette(x, y, scale)
+            else:         e = MaggotSausage(x, y)
+        e.dmg = int(e.dmg * dmg_scale)
+        e.speed = e.speed * spd_scale
+        self.enemies.append(e)
  
     def _spawn_elite(self, minute):
         x, y = self._ring_pos()
         scale = 1.0 + minute*0.2
-        if random.random() < 0.5:
-            self.enemies.append(MeatSfihaStomper(x, y, scale))
-        else:
-            self.enemies.append(HoneyBreadHoverer(x, y, scale))
+        dmg_scale = min(3.0, 1.0 + minute*0.10)
+        e = MeatSfihaStomper(x, y, scale) if random.random() < 0.5 else HoneyBreadHoverer(x, y, scale)
+        e.dmg = int(e.dmg * dmg_scale)
+        self.enemies.append(e)
         self.floating_text.append(FloatingText(
             self.player.x, self.player.y-80,
             "ELITE CHEGANDO", color=COL_MUSTARD, life=1.6, size=22))
@@ -1343,7 +1349,7 @@ class Game:
         while self.xp >= self.xp_to_next:
             self.xp -= self.xp_to_next
             self.level += 1
-            self.xp_to_next = int(self.xp_to_next * 1.35 + 2)
+            self.xp_to_next = int(self.xp_to_next * 1.18 + 1)
             self.start_level_up()
  
     def start_level_up(self):
@@ -1468,8 +1474,8 @@ class Game:
                             value=8))
                 else:
                     self.gems.append(XPGem(e.x, e.y, value=e.xp))
-                if random.random() < (0.04 if not e.is_boss else 1.0):
-                    self.heals.append(HealPickup(e.x, e.y, amount=20 if not e.is_boss else 50))
+                if random.random() < (0.12 if not e.is_boss else 1.0):
+                    self.heals.append(HealPickup(e.x, e.y, amount=12 if not e.is_boss else 35))
                 # particles
                 for _ in range(8):
                     a = random.uniform(0, math.tau); s = random.uniform(80, 200)
