@@ -715,6 +715,18 @@ class CheeseBreadBite(Enemy):
         pygame.draw.circle(surf, COL_DARK, (x+4,y-3), 1)
  
  
+_COCA_IMG = None
+
+def _load_coca_img():
+    global _COCA_IMG
+    if _COCA_IMG is not None:
+        return _COCA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "coca-transp.png")).convert_alpha()
+    _COCA_IMG = pygame.transform.scale(raw, (64, 64))
+    return _COCA_IMG
+
+
 class CocaColaFizzer(Enemy):
     """Soda can that fires cola jets at range."""
     def __init__(self, x, y, scale=1.0):
@@ -747,20 +759,95 @@ class CocaColaFizzer(Enemy):
                 owner_tag="enemy", draw_fn=draw_cb))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*1)
-        # body (can)
-        pygame.draw.rect(surf, COL_RED, (x-12, y-18, 24, 36), border_radius=4)
-        pygame.draw.rect(surf, (160,30,30), (x-12, y-18, 24, 36), 2, border_radius=4)
-        pygame.draw.rect(surf, COL_WHITE, (x-10, y-4, 20, 6))
-        pygame.draw.rect(surf, (160,30,30), (x-10, y-4, 20, 6), 1)
-        # tab
-        pygame.draw.rect(surf, (200,200,200), (x-3, y-22, 6, 5))
-        # eyes
-        pygame.draw.circle(surf, COL_WHITE, (x-5,y-10), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x+5,y-10), 3)
-        pygame.draw.circle(surf, COL_DARK, (x-5,y-10), 1)
-        pygame.draw.circle(surf, COL_DARK, (x+5,y-10), 1)
+        img = _load_coca_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
  
  
+_REDBULL_IMG = None
+
+def _load_redbull_img():
+    global _REDBULL_IMG
+    if _REDBULL_IMG is not None:
+        return _REDBULL_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "Redbull.png")).convert_alpha()
+    _REDBULL_IMG = pygame.transform.scale(raw, (64, 64))
+    return _REDBULL_IMG
+
+
+class RedBullCharger(Enemy):
+    """Energy drink that sprints at the player and explodes on contact."""
+    EXPLODE_RADIUS = 80
+
+    def __init__(self, x, y, scale=1.0):
+        super().__init__(x, y, hp=40*scale, speed=170, dmg=25,
+                         radius=22, color=(0, 200, 60), name="Red Bull", xp=4)
+        self.exploded = False
+        self.gas_t = 0.0
+
+    def ai(self, dt, game):
+        dx = game.player.x - self.x
+        dy = game.player.y - self.y
+        d = math.hypot(dx, dy)
+        nx, ny = vnorm(dx, dy)
+        self.x += nx * self.speed * self.slow_mult * dt
+        self.y += ny * self.speed * self.slow_mult * dt
+
+        # Gas particles rising from top
+        self.gas_t -= dt
+        if self.gas_t <= 0:
+            self.gas_t = 0.06
+            for _ in range(2):
+                game.particles.append(Particle(
+                    self.x + random.uniform(-10, 10), self.y - 30,
+                    random.uniform(-25, 25), random.uniform(-90, -50),
+                    random.uniform(0.35, 0.65),
+                    (160, 230, 160), size=random.uniform(3, 7), grow=-7, fade=True))
+
+        if d < self.EXPLODE_RADIUS and not self.exploded:
+            self._explode(game)
+
+    def _explode(self, game):
+        self.exploded = True
+        self.dead = True
+        # Damage player if close enough
+        dx = game.player.x - self.x
+        dy = game.player.y - self.y
+        if math.hypot(dx, dy) < self.EXPLODE_RADIUS:
+            game.player.take_damage(self.dmg, game)
+        # Big explosion burst
+        for _ in range(48):
+            a = random.uniform(0, math.tau)
+            s = random.uniform(100, 320)
+            col = random.choice([
+                (255, 200, 50), (255, 140, 30), (255, 80, 20), (240, 240, 240)])
+            game.particles.append(Particle(
+                self.x, self.y,
+                math.cos(a)*s, math.sin(a)*s,
+                random.uniform(0.4, 1.0),
+                col, size=random.uniform(5, 12), grow=-10, fade=True))
+        # Shockwave ring
+        for i in range(20):
+            a = math.tau * i / 20
+            game.particles.append(Particle(
+                self.x, self.y,
+                math.cos(a)*280, math.sin(a)*280,
+                0.25, (255, 255, 200), size=9, grow=-25, fade=True))
+        game.floating_text.append(FloatingText(
+            self.x, self.y - 50, "BOOM!", color=(255, 120, 30), life=1.2, size=26))
+
+    def take_damage(self, dmg, game, crit=False, knock=None):
+        super().take_damage(dmg, game, crit, knock)
+        if self.dead and not self.exploded:
+            self._explode(game)
+
+    def draw(self, surf, cam):
+        x = int(self.x - cam[0])
+        y = int(self.y - cam[1] + math.sin(self.bob) * 2)
+        img = _load_redbull_img()
+        surf.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+
+
 class ChickenCroquette(Enemy):
     """Crispy charger. Splashes oil on death."""
     def __init__(self, x, y, scale=1.0):
@@ -1303,19 +1390,21 @@ class Game:
         dmg_scale = min(3.0, 1.0 + minute*0.10)
         spd_scale = min(1.6, 1.0 + minute*0.025)
         r = random.random()
-        if minute < 2:
-            e = CheeseBreadBite(x, y, scale)
-        elif minute < 5:
-            e = CheeseBreadBite(x, y, scale) if r < 0.7 else CocaColaFizzer(x, y, scale)
+        # Base trio always available: 60% pão de queijo, 25% coca, 15% redbull
+        if r < 0.60:      base = CheeseBreadBite(x, y, scale)
+        elif r < 0.85:    base = CocaColaFizzer(x, y, scale)
+        else:             base = RedBullCharger(x, y, scale)
+
+        r2 = random.random()
+        if minute < 5:
+            e = base
         elif minute < 10:
-            if r < 0.5:   e = CheeseBreadBite(x, y, scale)
-            elif r < 0.8: e = CocaColaFizzer(x, y, scale)
+            if r2 < 0.75: e = base
             else:         e = ChickenCroquette(x, y, scale)
         else:
-            if r < 0.35:  e = CheeseBreadBite(x, y, scale)
-            elif r < 0.6: e = CocaColaFizzer(x, y, scale)
-            elif r < 0.9: e = ChickenCroquette(x, y, scale)
-            else:         e = MaggotSausage(x, y)
+            if r2 < 0.55: e = base
+            elif r2 < 0.80: e = ChickenCroquette(x, y, scale)
+            else:           e = MaggotSausage(x, y)
         e.dmg = int(e.dmg * dmg_scale)
         e.speed = e.speed * spd_scale
         self.enemies.append(e)
