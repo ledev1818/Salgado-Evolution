@@ -1152,6 +1152,10 @@ class Game:
         self.font_med   = pygame.font.SysFont("Arial", 18, bold=True)
         self.font_big   = pygame.font.SysFont("Arial", 28, bold=True)
         self.font_huge  = pygame.font.SysFont("Arial", 48, bold=True)
+        # records persist across resets while game is open
+        self.record_time = 0.0
+        self.record_kills = 0
+        self.session_count = 0
         self.reset()
  
     def reset(self):
@@ -1181,6 +1185,9 @@ class Game:
         self.final_boss_spawned = False
         self.spawn_timer = 0.0
         self.kill_count = 0
+        self.records_saved = False
+        self.new_time_record = False
+        self.new_kills_record = False
  
     # --- helpers ---
     def play_sfx(self, kind):
@@ -1550,6 +1557,15 @@ class Game:
  
     # --- drawing ---
     def draw(self):
+        # update records once on the first frame after session ends
+        if (self.game_over or self.victory) and not self.records_saved:
+            self.records_saved = True
+            self.new_time_record = self.time > self.record_time and self.session_count > 0
+            self.new_kills_record = self.kill_count > self.record_kills and self.session_count > 0
+            self.record_time = max(self.record_time, self.time)
+            self.record_kills = max(self.record_kills, self.kill_count)
+            self.session_count += 1
+
         # camera with shake
         sx = sy = 0
         if self.shake_amt > 0:
@@ -1598,8 +1614,8 @@ class Game:
  
         if self.paused: self.draw_overlay("PAUSADO", "ESC para continuar")
         if self.choosing_upgrade: self.draw_upgrade_panel()
-        if self.game_over: self.draw_overlay("DOGUINHO CAIU", "R para reiniciar")
-        if self.victory: self.draw_overlay("VOCÊ SOBREVIVEU", "R para jogar novamente")
+        if self.game_over: self.draw_end_overlay("DOGUINHO CAIU", COL_KETCHUP)
+        if self.victory: self.draw_end_overlay("VOCÊ SOBREVIVEU", COL_GREEN)
  
     def draw_floor(self, cam):
         self.screen.fill(COL_FLOOR_A)
@@ -1713,7 +1729,69 @@ class Game:
         self.screen.blit(t, (WIDTH//2-t.get_width()//2, HEIGHT//2-60))
         u = self.font_big.render(sub, True, COL_WHITE)
         self.screen.blit(u, (WIDTH//2-u.get_width()//2, HEIGHT//2+10))
- 
+
+    def draw_end_overlay(self, title, title_color):
+        s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        s.fill((0, 0, 0, 175))
+        self.screen.blit(s, (0, 0))
+
+        cy = HEIGHT // 2 - 140
+
+        # title
+        t = self.font_huge.render(title, True, title_color)
+        self.screen.blit(t, (WIDTH//2 - t.get_width()//2, cy))
+        cy += 80
+
+        # divider line
+        pygame.draw.line(self.screen, COL_UI_BORDER,
+                         (WIDTH//2 - 260, cy), (WIDTH//2 + 260, cy), 1)
+        cy += 16
+
+        # current session stats
+        sess_label = self.font_med.render("ESTA PARTIDA", True, COL_XP)
+        self.screen.blit(sess_label, (WIDTH//2 - sess_label.get_width()//2, cy))
+        cy += 28
+
+        mm = int(self.time) // 60; ss = int(self.time) % 60
+        time_s = self.font_big.render(f"Tempo:  {mm:02d}:{ss:02d}", True, COL_WHITE)
+        kill_s = self.font_big.render(f"Eliminacoes:  {self.kill_count}", True, COL_WHITE)
+        self.screen.blit(time_s, (WIDTH//2 - time_s.get_width()//2, cy))
+        cy += 36
+        self.screen.blit(kill_s, (WIDTH//2 - kill_s.get_width()//2, cy))
+        cy += 48
+
+        # divider
+        pygame.draw.line(self.screen, COL_UI_BORDER,
+                         (WIDTH//2 - 260, cy), (WIDTH//2 + 260, cy), 1)
+        cy += 16
+
+        # all-time record
+        rec_label = self.font_med.render("RECORDE", True, COL_MUSTARD)
+        self.screen.blit(rec_label, (WIDTH//2 - rec_label.get_width()//2, cy))
+        cy += 28
+
+        rm = int(self.record_time) // 60; rs = int(self.record_time) % 60
+        t_col = COL_MUSTARD if self.new_time_record else COL_WHITE
+        k_col = COL_MUSTARD if self.new_kills_record else COL_WHITE
+        rec_time_s = self.font_big.render(f"Tempo:  {rm:02d}:{rs:02d}", True, t_col)
+        rec_kill_s = self.font_big.render(f"Eliminacoes:  {self.record_kills}", True, k_col)
+        self.screen.blit(rec_time_s, (WIDTH//2 - rec_time_s.get_width()//2, cy))
+        cy += 36
+        self.screen.blit(rec_kill_s, (WIDTH//2 - rec_kill_s.get_width()//2, cy))
+        cy += 44
+
+        # new record badge (flashes)
+        if self.new_time_record or self.new_kills_record:
+            badge = self.font_big.render("* NOVO RECORDE! *", True, COL_MUSTARD)
+            badge.set_alpha(int(180 + 75 * abs(math.sin(pygame.time.get_ticks() * 0.004))))
+            self.screen.blit(badge, (WIDTH//2 - badge.get_width()//2, cy))
+            cy += 40
+
+        # restart prompt (pulses)
+        prompt = self.font_med.render("R  para reiniciar", True, COL_WHITE)
+        prompt.set_alpha(int(140 + 115 * abs(math.sin(pygame.time.get_ticks() * 0.003))))
+        self.screen.blit(prompt, (WIDTH//2 - prompt.get_width()//2, cy))
+
     def draw_upgrade_panel(self):
         s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         s.fill((0,0,0,180))
