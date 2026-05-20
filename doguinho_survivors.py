@@ -33,6 +33,7 @@ WIDTH, HEIGHT = 1280, 720
 FPS = 60
 RUN_LENGTH_SEC = 30 * 60   # 30 minute run
 MAX_ENEMIES = 110           # cap de inimigos normais em tela
+SCREEN_RANGE = math.hypot(WIDTH / 2, HEIGHT / 2)  # metade da diagonal da tela (~734px)
  
 # Cafeteria palette
 COL_FLOOR_A   = (242, 232, 210)
@@ -189,6 +190,7 @@ class Projectile:
         self.hit_ids = set()
         self.angle = math.atan2(vy, vx)
         self.t = 0.0
+        self._ox = x; self._oy = y
  
     def update(self, dt):
         self.t += dt
@@ -200,6 +202,12 @@ class Projectile:
         self.life -= dt
         if self.life <= 0:
             self.dead = True
+        elif not getattr(self, 'is_puddle', False) and \
+             not getattr(self, '_is_pepp', False) and \
+             not getattr(self, '_landed', False):
+            ddx = self.x - self._ox; ddy = self.y - self._oy
+            if ddx*ddx + ddy*ddy > SCREEN_RANGE * SCREEN_RANGE:
+                self.dead = True
  
     def draw(self, surf, cam):
         if self.draw_fn:
@@ -251,7 +259,7 @@ class MayoGun(Weapon):
     def get_cooldown(self):
         return max(0.18, 0.55 - (self.level-1)*0.07)
     def fire(self, game):
-        t = game.find_nearest_enemy(game.player.x, game.player.y, 700)
+        t = game.find_nearest_on_screen(game.player.x, game.player.y)
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 700
@@ -280,7 +288,7 @@ class BoomerangCroissant(Weapon):
     def get_cooldown(self):
         return max(1.4, 2.6 - (self.level-1)*0.25)
     def fire(self, game):
-        t = game.find_nearest_enemy(game.player.x, game.player.y, 900)
+        t = game.find_nearest_on_screen(game.player.x, game.player.y)
         if t:
             tx, ty = t.x, t.y
         else:
@@ -389,7 +397,7 @@ class SpicySauce(Weapon):
     def get_cooldown(self):
         return max(0.6, 1.2 - (self.level-1)*0.12)
     def fire(self, game):
-        t = game.find_nearest_enemy(game.player.x, game.player.y, 600)
+        t = game.find_nearest_on_screen(game.player.x, game.player.y)
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 560
@@ -507,7 +515,7 @@ class SausageRPG(Weapon):
     def get_cooldown(self):
         return max(1.8, 3.2 - (self.level-1)*0.25)
     def fire(self, game):
-        t = game.find_nearest_enemy(game.player.x, game.player.y, 900)
+        t = game.find_nearest_on_screen(game.player.x, game.player.y)
         if not t: return
         dx, dy = vnorm(t.x - game.player.x, t.y - game.player.y)
         spd = 480
@@ -1339,6 +1347,17 @@ class Game:
         for e in self.enemies:
             dx = e.x-x; dy = e.y-y
             d = dx*dx + dy*dy
+            if d < bd:
+                bd = d; best = e
+        return best
+
+    def find_nearest_on_screen(self, x, y):
+        hw = WIDTH / 2; hh = HEIGHT / 2
+        best = None; bd = float('inf')
+        for e in self.enemies:
+            if abs(e.x - x) > hw or abs(e.y - y) > hh:
+                continue
+            d = (e.x - x)**2 + (e.y - y)**2
             if d < bd:
                 bd = d; best = e
         return best
