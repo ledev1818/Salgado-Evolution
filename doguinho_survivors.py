@@ -1090,6 +1090,18 @@ class ChickenPieMatron(Enemy):
         self._draw_hp(surf, x, y)
  
  
+_BOSS_FINAL_IMG = None
+
+def _load_boss_final_img():
+    global _BOSS_FINAL_IMG
+    if _BOSS_FINAL_IMG is not None:
+        return _BOSS_FINAL_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "Boss final.png")).convert_alpha()
+    _BOSS_FINAL_IMG = pygame.transform.scale(raw, (140, 140))
+    return _BOSS_FINAL_IMG
+
+
 class SpoiledHotdog(Enemy):
     """FINAL BOSS - colossal moldy doppelganger of Doguinho."""
     def __init__(self, x, y):
@@ -1133,25 +1145,8 @@ class SpoiledHotdog(Enemy):
                     game.enemies.append(MaggotSausage(rx, ry))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
-        # giant moldy hotdog
-        pygame.draw.ellipse(surf, COL_BUN, (x-self.radius-6, y-self.radius+10,
-                                            self.radius*2+12, self.radius*2-20))
-        pygame.draw.ellipse(surf, COL_BROWN, (x-self.radius-6, y-self.radius+10,
-                                              self.radius*2+12, self.radius*2-20), 4)
-        pygame.draw.ellipse(surf, COL_MOLD, (x-self.radius+4, y-self.radius+20,
-                                             self.radius*2-8, self.radius*2-40))
-        pygame.draw.ellipse(surf, (70,90,40), (x-self.radius+4, y-self.radius+20,
-                                               self.radius*2-8, self.radius*2-40), 3)
-        # mold splotches
-        for ox,oy in [(-30,-5),(20,-10),(-10,8),(30,12)]:
-            pygame.draw.circle(surf, (80,110,50), (x+ox, y+oy), 7)
-        # angry eyes
-        pygame.draw.circle(surf, COL_KETCHUP, (x-22, y-4), 8)
-        pygame.draw.circle(surf, COL_KETCHUP, (x+22, y-4), 8)
-        pygame.draw.circle(surf, COL_DARK, (x-22, y-4), 3)
-        pygame.draw.circle(surf, COL_DARK, (x+22, y-4), 3)
-        # mouth
-        pygame.draw.arc(surf, COL_DARK, (x-18, y+4, 36, 18), 3.5, 6.0, 3)
+        img = _load_boss_final_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
