@@ -2105,46 +2105,116 @@ class Game:
 # ============================================================
 #  TITLE / MAIN
 # ============================================================
+def _draw_tutorial(screen, fonts, t_ms):
+    font_big, font_med, font_sm = fonts
+    screen.fill(COL_UI_BG)
+
+    # Fundo decorativo com grade
+    tile = 60
+    for gx in range(0, WIDTH + tile, tile):
+        for gy in range(0, HEIGHT + tile, tile):
+            if (gx // tile + gy // tile) % 2 == 0:
+                pygame.draw.rect(screen, (38, 32, 52), (gx, gy, tile, tile))
+
+    # Painel central
+    panel_w, panel_h = 860, 480
+    px = WIDTH // 2 - panel_w // 2
+    py = HEIGHT // 2 - panel_h // 2
+    pygame.draw.rect(screen, (28, 22, 42), (px, py, panel_w, panel_h), border_radius=14)
+    pygame.draw.rect(screen, COL_UI_BORDER, (px, py, panel_w, panel_h), 3, border_radius=14)
+
+    # Título do tutorial
+    title = font_big.render("COMO JOGAR", True, COL_MUSTARD)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, py + 18))
+    pygame.draw.line(screen, COL_UI_BORDER,
+                     (px + 40, py + 72), (px + panel_w - 40, py + 72), 1)
+
+    # Itens do tutorial
+    entries = [
+        (COL_XP,       "MOVIMENTO",      "Use WASD ou as setas do teclado para mover o Doguinho."),
+        (COL_MUSTARD,  "ARMAS",          "As armas disparam automaticamente nos inimigos mais próximos."),
+        (COL_KETCHUP,  "INIMIGOS",       "Evite o contato com os lanches malucos — eles drenam sua vida!"),
+        (COL_XP,       "XP E NÍVEL",     "Colete as gemas azuis deixadas pelos inimigos para subir de nível."),
+        (COL_MUSTARD,  "MELHORIAS",      "Ao subir de nível, pressione 1, 2 ou 3 para escolher uma melhoria."),
+        (COL_HP,       "CURA",           "Passe sobre os itens de coração no chão para recuperar vida."),
+        (COL_WHITE,    "PAUSA",          "Pressione ESC para pausar o jogo. Pressione F para tela cheia."),
+    ]
+
+    col_left  = px + 50
+    col_right = px + 200
+    row_h     = 48
+    y0        = py + 90
+
+    for i, (color, label, desc) in enumerate(entries):
+        ry = y0 + i * row_h
+        # bolinha colorida
+        pygame.draw.circle(screen, color, (col_left + 8, ry + 10), 7)
+        # rótulo em destaque
+        ls = font_med.render(label, True, color)
+        screen.blit(ls, (col_right - ls.get_width(), ry))
+        # descrição
+        ds = font_sm.render(desc, True, COL_WHITE)
+        screen.blit(ds, (col_right + 12, ry + 4))
+
+    # Prompt pulsante
+    alpha = int(140 + 115 * abs(math.sin(t_ms * 0.003)))
+    prompt = font_med.render("Pressione ENTER para iniciar!", True, COL_MUSTARD)
+    prompt.set_alpha(alpha)
+    screen.blit(prompt, (WIDTH // 2 - prompt.get_width() // 2, py + panel_h + 22))
+
+
 def main():
     pygame.init()
     pygame.display.set_caption("Doguinho Survivors")
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     game = Game(screen)
-    # Brief intro screen
-    intro = True
+
     font_big = pygame.font.SysFont("Arial", 56, bold=True)
     font_med = pygame.font.SysFont("Arial", 22, bold=True)
     font_sm  = pygame.font.SysFont("Arial", 16)
+    fonts = (font_med, font_med, font_sm)
     clock = pygame.time.Clock()
-    while intro:
+
+    # state: "title" -> "tutorial" -> game
+    state = "title"
+
+    while state != "game":
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 pygame.quit(); sys.exit(0)
             elif ev.type == pygame.KEYDOWN:
-                intro = False
-        screen.fill(COL_FLOOR_A)
-        # decorative hotdog
-        pygame.draw.ellipse(screen, COL_BUN, (WIDTH//2-90, 280, 180, 80))
-        pygame.draw.ellipse(screen, COL_BROWN, (WIDTH//2-90, 280, 180, 80), 4)
-        pygame.draw.ellipse(screen, COL_SAUSAGE, (WIDTH//2-78, 300, 156, 50))
-        pygame.draw.ellipse(screen, COL_SAUSAGE_D, (WIDTH//2-78, 300, 156, 50), 3)
-        pts = []
-        for i in range(-66, 67, 6):
-            pts.append((WIDTH//2 + i, 296 + math.sin(i*0.4 + pygame.time.get_ticks()*0.003)*6))
-        pygame.draw.lines(screen, COL_MUSTARD, False, pts, 5)
-        # title
-        t = font_big.render("DOGUINHO SURVIVORS", True, COL_KETCHUP)
-        screen.blit(t, (WIDTH//2-t.get_width()//2, 120))
-        sub = font_med.render("Um cachorro-quente vs. o apocalipse dos lanches.", True, COL_DARK)
-        screen.blit(sub, (WIDTH//2-sub.get_width()//2, 200))
-        ctrl = font_sm.render("WASD/Setas para mover  -  armas atiram sozinhas  -  1/2/3 escolher melhorias  -  ESC pausar", True, COL_DARK)
-        screen.blit(ctrl, (WIDTH//2-ctrl.get_width()//2, 440))
-        prompt = font_med.render("Pressione qualquer tecla para escapar da fila do almoço", True, COL_DARK)
-        a = abs(math.sin(pygame.time.get_ticks()*0.003))
-        prompt.set_alpha(int(120 + 135*a))
-        screen.blit(prompt, (WIDTH//2-prompt.get_width()//2, 500))
+                if state == "title":
+                    state = "tutorial"
+                elif state == "tutorial" and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    state = "game"
+
+        t_ms = pygame.time.get_ticks()
+
+        if state == "title":
+            screen.fill(COL_FLOOR_A)
+            # decorative hotdog
+            pygame.draw.ellipse(screen, COL_BUN, (WIDTH//2-90, 280, 180, 80))
+            pygame.draw.ellipse(screen, COL_BROWN, (WIDTH//2-90, 280, 180, 80), 4)
+            pygame.draw.ellipse(screen, COL_SAUSAGE, (WIDTH//2-78, 300, 156, 50))
+            pygame.draw.ellipse(screen, COL_SAUSAGE_D, (WIDTH//2-78, 300, 156, 50), 3)
+            pts = []
+            for i in range(-66, 67, 6):
+                pts.append((WIDTH//2 + i, 296 + math.sin(i*0.4 + t_ms*0.003)*6))
+            pygame.draw.lines(screen, COL_MUSTARD, False, pts, 5)
+            t = font_big.render("DOGUINHO SURVIVORS", True, COL_KETCHUP)
+            screen.blit(t, (WIDTH//2-t.get_width()//2, 120))
+            sub = font_med.render("Um cachorro-quente vs. o apocalipse dos lanches.", True, COL_DARK)
+            screen.blit(sub, (WIDTH//2-sub.get_width()//2, 200))
+            prompt = font_med.render("Pressione qualquer tecla para começar", True, COL_DARK)
+            prompt.set_alpha(int(120 + 135*abs(math.sin(t_ms*0.003))))
+            screen.blit(prompt, (WIDTH//2-prompt.get_width()//2, 500))
+
+        elif state == "tutorial":
+            _draw_tutorial(screen, fonts, t_ms)
+
         pygame.display.flip()
         clock.tick(60)
+
     game.run()
  
  
