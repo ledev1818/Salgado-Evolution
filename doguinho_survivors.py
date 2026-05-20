@@ -3,7 +3,7 @@
   DOGUINHO SURVIVORS
   Um roguelite estilo Vampire Survivors com um cachorro-quente fujão.
 ================================================================
-
+   # tentativa de refazer o commit errado
 CONTROLES
   WASD / Setas do Teclado .. Mover
   ESC ...................... Pausar / Sair da pausa
