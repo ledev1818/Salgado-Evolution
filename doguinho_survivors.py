@@ -33,11 +33,8 @@ WIDTH, HEIGHT = 1280, 720
 FPS = 60
 RUN_LENGTH_SEC = 30 * 60   # 30 minute run
 MAX_ENEMIES = 110           # cap de inimigos normais em tela
-<<<<<<< HEAD
 SCREEN_RANGE = math.hypot(WIDTH / 2, HEIGHT / 2)  # metade da diagonal da tela (~734px)
-=======
 MAP_HALF = 3600             # limite do mapa: ~15s de caminhada a partir do centro
->>>>>>> add5312381a8194a9812ce8d8a20a08d7944da25
  
 # Cafeteria palette
 COL_FLOOR_A   = (242, 232, 210)
