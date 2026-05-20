@@ -1493,8 +1493,8 @@ class Game:
         for w in self.weapons:
             if w.level < w.max_level:
                 pool.append(("upgrade_w", w))
-        # Add new weapons (limit to 6 total)
-        if len(self.weapons) < 6:
+        # Add new weapons (limit to 4 total)
+        if len(self.weapons) < 4:
             for cls in weapon_classes:
                 if cls not in owned_weapon_types:
                     pool.append(("new_w", cls))
@@ -1502,7 +1502,7 @@ class Game:
         for p in self.passives:
             if p.level < p.max_level:
                 pool.append(("upgrade_p", p))
-        if len(self.passives) < 5:
+        if len(self.passives) < 4:
             for cls in passive_classes:
                 if cls not in owned_passive_types:
                     pool.append(("new_p", cls))
@@ -1753,7 +1753,7 @@ class Game:
  
         # puddles (drawn before enemies)
         for p in self.projectiles:
-            if getattr(p, "is_puddle", False):
+            if getattr(p, "is_puddle", False) or getattr(p, "_landed", False):
                 p.draw(self.screen, cam)
         for p in self.enemy_puddles: p.draw(self.screen, cam)
  
@@ -1767,7 +1767,7 @@ class Game:
  
         # projectiles (non-puddle)
         for p in self.projectiles:
-            if not getattr(p, "is_puddle", False):
+            if not getattr(p, "is_puddle", False) and not getattr(p, "_landed", False):
                 p.draw(self.screen, cam)
         for p in self.enemy_projectiles: p.draw(self.screen, cam)
  
