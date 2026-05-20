@@ -33,7 +33,11 @@ WIDTH, HEIGHT = 1280, 720
 FPS = 60
 RUN_LENGTH_SEC = 30 * 60   # 30 minute run
 MAX_ENEMIES = 110           # cap de inimigos normais em tela
+<<<<<<< HEAD
 SCREEN_RANGE = math.hypot(WIDTH / 2, HEIGHT / 2)  # metade da diagonal da tela (~734px)
+=======
+MAP_HALF = 3600             # limite do mapa: ~15s de caminhada a partir do centro
+>>>>>>> add5312381a8194a9812ce8d8a20a08d7944da25
  
 # Cafeteria palette
 COL_FLOOR_A   = (242, 232, 210)
@@ -1254,6 +1258,8 @@ class Player:
         if nx != 0: self.facing = 1 if nx > 0 else -1
         self.x += nx * self.speed * dt
         self.y += ny * self.speed * dt
+        self.x = clamp(self.x, -MAP_HALF, MAP_HALF)
+        self.y = clamp(self.y, -MAP_HALF, MAP_HALF)
         self.is_moving = (nx != 0 or ny != 0)
         if self.is_moving:
             self.walk_t += dt
@@ -1561,6 +1567,8 @@ class Game:
         target_cy = self.player.y - HEIGHT/2
         self.cam[0] = lerp(self.cam[0], target_cx, 6*dt)
         self.cam[1] = lerp(self.cam[1], target_cy, 6*dt)
+        self.cam[0] = clamp(self.cam[0], -MAP_HALF, MAP_HALF - WIDTH)
+        self.cam[1] = clamp(self.cam[1], -MAP_HALF, MAP_HALF - HEIGHT)
  
         # weapons
         for w in self.weapons:
@@ -1787,8 +1795,6 @@ class Game:
     def draw_floor(self, cam):
         self.screen.fill(COL_FLOOR_A)
         tile = 80
-        ox = int(cam[0]) % tile
-        oy = int(cam[1]) % tile
         # tile grid
         for gx in range(-1, WIDTH//tile + 2):
             for gy in range(-1, HEIGHT//tile + 2):
@@ -1805,6 +1811,10 @@ class Game:
         for gy in range(0, HEIGHT+tile, tile):
             y = gy - (cam[1] % tile)
             pygame.draw.line(self.screen, COL_GROUT, (0, y), (WIDTH, y), 1)
+        # borda do mapa
+        bx = -MAP_HALF - cam[0]; by = -MAP_HALF - cam[1]
+        bw = MAP_HALF * 2;       bh = MAP_HALF * 2
+        pygame.draw.rect(self.screen, (120, 60, 30), (bx, by, bw, bh), 8)
  
     def draw_hud(self):
         # Top bar
