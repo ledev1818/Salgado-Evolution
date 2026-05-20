@@ -1332,6 +1332,8 @@ class Game:
         self.records_saved = False
         self.new_time_record = False
         self.new_kills_record = False
+        self.boss_fight_start = None
+        self.boss_fight_duration = None
  
     # --- helpers ---
     def play_sfx(self, kind):
@@ -1369,33 +1371,35 @@ class Game:
         self.spawn_timer -= dt
         # spawn rate: starts ~1/sec, ramps up
         rate = clamp(1.0 - minute*0.07, 0.15, 1.0)
-        if self.spawn_timer <= 0:
-            self.spawn_timer = rate
-            non_boss = sum(1 for e in self.enemies if not e.is_boss and not e.is_elite)
-            n = 1 + int(minute * 0.6)
-            for _ in range(min(n, max(0, MAX_ENEMIES - non_boss))):
-                self._spawn_one(minute)
-        # Elite spawns
-        if int(self.time) > 0 and int(self.time) % 90 == 0 and not self.boss_spawned.get(int(self.time)):
-            self.boss_spawned[int(self.time)] = True
-            self._spawn_elite(minute)
+        if not self.final_boss_spawned:
+            if self.spawn_timer <= 0:
+                self.spawn_timer = rate
+                non_boss = sum(1 for e in self.enemies if not e.is_boss and not e.is_elite)
+                n = 1 + int(minute * 0.6)
+                for _ in range(min(n, max(0, MAX_ENEMIES - non_boss))):
+                    self._spawn_one(minute)
+            # Elite spawns
+            if int(self.time) > 0 and int(self.time) % 90 == 0 and not self.boss_spawned.get(int(self.time)):
+                self.boss_spawned[int(self.time)] = True
+                self._spawn_elite(minute)
         # Mini-boss every 5 minutes
-        for m in (5, 10, 15, 20, 25):
+        for m in (5, 15, 20, 25):
             key = f"mb_{m}"
             if minute >= m and not self.boss_spawned.get(key):
                 self.boss_spawned[key] = True
                 self._spawn_miniboss(m, minute)
-        # Final boss at 30 min
-        if minute >= 30 and not self.final_boss_spawned:
+        # Final boss at 10 min
+        if minute >= 10 and not self.final_boss_spawned:
             self.final_boss_spawned = True
+            self.boss_fight_start = self.time
             ang = random.uniform(0, math.tau)
             sx = self.player.x + math.cos(ang)*420
             sy = self.player.y + math.sin(ang)*420
             self.enemies.append(SpoiledHotdog(sx, sy))
             self.floating_text.append(FloatingText(
                 self.player.x, self.player.y-100,
-                "O CACHORRO-QUENTE ESTRAGADO SE APROXIMA",
-                color=COL_MOLD, life=3.0, size=28))
+                "O CACHORRO-QUENTE ESTRAGADO SE APROXIMA!",
+                color=COL_MOLD, life=4.0, size=28))
             self.shake(12, 0.6)
  
     def _ring_pos(self):
@@ -1592,6 +1596,7 @@ class Game:
                         e.color, size=4, grow=-3))
                 if isinstance(e, SpoiledHotdog):
                     self.victory = True
+                    self.boss_fight_duration = self.time - (self.boss_fight_start or self.time)
                     self.shake(20, 1.0)
             else:
                 kept_enemies.append(e)
@@ -1777,7 +1782,7 @@ class Game:
         if self.paused: self.draw_overlay("PAUSADO", "ESC para continuar")
         if self.choosing_upgrade: self.draw_upgrade_panel()
         if self.game_over: self.draw_end_overlay("DOGUINHO CAIU", COL_KETCHUP)
-        if self.victory: self.draw_end_overlay("VOCÊ SOBREVIVEU", COL_GREEN)
+        if self.victory: self.draw_victory_overlay()
  
     def draw_floor(self, cam):
         self.screen.fill(COL_FLOOR_A)
@@ -1951,6 +1956,77 @@ class Game:
 
         # restart prompt (pulses)
         prompt = self.font_med.render("R  para reiniciar", True, COL_WHITE)
+        prompt.set_alpha(int(140 + 115 * abs(math.sin(pygame.time.get_ticks() * 0.003))))
+        self.screen.blit(prompt, (WIDTH//2 - prompt.get_width()//2, cy))
+
+    def draw_victory_overlay(self):
+        s = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        s.fill((0, 0, 0, 185))
+        self.screen.blit(s, (0, 0))
+
+        cy = HEIGHT // 2 - 170
+
+        # golden title
+        title = self.font_huge.render("FINAL BOSS DERROTADO!", True, COL_MUSTARD)
+        self.screen.blit(title, (WIDTH//2 - title.get_width()//2, cy))
+        cy += 60
+
+        sub = self.font_big.render("O Cachorro-Quente Estragado foi eliminado!", True, COL_WHITE)
+        self.screen.blit(sub, (WIDTH//2 - sub.get_width()//2, cy))
+        cy += 50
+
+        pygame.draw.line(self.screen, COL_MUSTARD,
+                         (WIDTH//2 - 280, cy), (WIDTH//2 + 280, cy), 2)
+        cy += 18
+
+        label = self.font_med.render("ESTATÍSTICAS DA PARTIDA", True, COL_XP)
+        self.screen.blit(label, (WIDTH//2 - label.get_width()//2, cy))
+        cy += 30
+
+        # total time
+        mm = int(self.time) // 60; ss = int(self.time) % 60
+        time_s = self.font_big.render(f"Tempo total:  {mm:02d}:{ss:02d}", True, COL_WHITE)
+        self.screen.blit(time_s, (WIDTH//2 - time_s.get_width()//2, cy))
+        cy += 36
+
+        # boss fight duration
+        if self.boss_fight_duration is not None:
+            bm = int(self.boss_fight_duration) // 60; bs = int(self.boss_fight_duration) % 60
+            boss_s = self.font_big.render(f"Tempo p/ derrotar o boss:  {bm:02d}:{bs:02d}", True, COL_MUSTARD)
+            self.screen.blit(boss_s, (WIDTH//2 - boss_s.get_width()//2, cy))
+            cy += 36
+
+        # kills
+        kill_s = self.font_big.render(f"Inimigos eliminados:  {self.kill_count}", True, COL_WHITE)
+        self.screen.blit(kill_s, (WIDTH//2 - kill_s.get_width()//2, cy))
+        cy += 48
+
+        pygame.draw.line(self.screen, COL_UI_BORDER,
+                         (WIDTH//2 - 280, cy), (WIDTH//2 + 280, cy), 1)
+        cy += 14
+
+        # records
+        rec_label = self.font_med.render("RECORDE", True, COL_MUSTARD)
+        self.screen.blit(rec_label, (WIDTH//2 - rec_label.get_width()//2, cy))
+        cy += 26
+
+        rm = int(self.record_time) // 60; rs = int(self.record_time) % 60
+        t_col = COL_MUSTARD if self.new_time_record else COL_WHITE
+        k_col = COL_MUSTARD if self.new_kills_record else COL_WHITE
+        self.screen.blit(self.font_big.render(f"Tempo:  {rm:02d}:{rs:02d}", True, t_col),
+                         (WIDTH//2 - self.font_big.size(f"Tempo:  {rm:02d}:{rs:02d}")[0]//2, cy))
+        cy += 32
+        self.screen.blit(self.font_big.render(f"Eliminacoes:  {self.record_kills}", True, k_col),
+                         (WIDTH//2 - self.font_big.size(f"Eliminacoes:  {self.record_kills}")[0]//2, cy))
+        cy += 40
+
+        if self.new_time_record or self.new_kills_record:
+            badge = self.font_big.render("* NOVO RECORDE! *", True, COL_MUSTARD)
+            badge.set_alpha(int(180 + 75 * abs(math.sin(pygame.time.get_ticks() * 0.004))))
+            self.screen.blit(badge, (WIDTH//2 - badge.get_width()//2, cy))
+            cy += 36
+
+        prompt = self.font_med.render("R  para jogar novamente", True, COL_WHITE)
         prompt.set_alpha(int(140 + 115 * abs(math.sin(pygame.time.get_ticks() * 0.003))))
         self.screen.blit(prompt, (WIDTH//2 - prompt.get_width()//2, cy))
 
