@@ -470,44 +470,87 @@ class KetchupSplatter(Weapon):
  
 class PepperoniShield(Weapon):
     name = "Escudo de Calabresa"
-    desc = "Anel giratório de fatias de calabresa que destroça tudo por perto."
+    desc = "Fatias giratórias que bloqueiam projéteis e esmagam inimigos, mas se quebram no impacto."
+
+    _RESPAWN = [5.0, 4.0, 3.0, 2.5, 2.0]  # por nível 1-5
+    _ORBIT_R = 90
+
     def __init__(self):
         super().__init__()
-        self.cooldown = 999  # this weapon updates separately
-    def update(self, dt, game):
-        # Manage orbiters
-        target_count = 2 + self.level + self.extra_shots
-        # spawn if needed
-        existing = [p for p in game.projectiles if getattr(p, "_is_pepp", False)]
-        if len(existing) < target_count:
-            self._spawn(game, existing, target_count)
-    def _spawn(self, game, existing, target_count):
-        i = len(existing)
-        ang = i * (math.tau / target_count)
-        radius = 90 + self.level*4
-        dmg = (6 + self.level*3) * self.damage_mult
-        def upd(p, dt):
-            p._ang += dt * 2.4
-            r = p._r
-            p.x = game.player.x + math.cos(p._ang) * r
-            p.y = game.player.y + math.sin(p._ang) * r
-            # rehit after short cooldown
-            p._rehit -= dt
-            if p._rehit <= 0:
-                p.hit_ids.clear()
-                p._rehit = 0.5
+        self.cooldown = 999
+        self._ang = 0.0          # ângulo global do anel
+        self._slots = []         # [{'proj': Projectile|None, 'timer': float}]
+        self._last_count = 0
+
+    def _target_count(self):
+        return 1 + self.level + self.extra_shots
+
+    def _respawn_time(self):
+        return self._RESPAWN[min(self.level - 1, 4)]
+
+    def _spawn_orb(self, game, slot_index, total):
+        dmg = (8 + self.level * 4) * self.damage_mult
+        ang = self._ang + slot_index * (math.tau / total)
+
         def draw_pp(p, surf, cam):
-            x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            pygame.draw.circle(surf, COL_PEPPERONI, (x,y), 14)
-            pygame.draw.circle(surf, (130,30,30), (x,y), 14, 2)
+            x = int(p.x - cam[0]); y = int(p.y - cam[1])
+            pygame.draw.circle(surf, COL_PEPPERONI, (x, y), 14)
+            pygame.draw.circle(surf, (130, 30, 30), (x, y), 14, 2)
             for _ in range(3):
-                ox = random.randint(-6,6); oy = random.randint(-6,6)
-                pygame.draw.circle(surf, (130,30,30), (x+ox,y+oy), 2)
-        p = Projectile(game.player.x, game.player.y, 0, 0,
-                       damage=dmg, life=99999, radius=14, pierce=999,
-                       update_fn=upd, draw_fn=draw_pp)
-        p._is_pepp = True; p._ang = ang; p._r = radius; p._rehit = 0.0
+                ox = random.randint(-6, 6); oy = random.randint(-6, 6)
+                pygame.draw.circle(surf, (130, 30, 30), (x + ox, y + oy), 2)
+
+        p = Projectile(
+            game.player.x + math.cos(ang) * self._ORBIT_R,
+            game.player.y + math.sin(ang) * self._ORBIT_R,
+            0, 0, damage=dmg, life=99999, radius=14, pierce=0,
+            draw_fn=draw_pp)
+        p._is_pepp = True
         game.projectiles.append(p)
+        return p
+
+    def update(self, dt, game):
+        self._ang += dt * 2.4
+
+        total = self._target_count()
+
+        # Rebuild slots when count changes (upgrade or extra_shots)
+        if total != self._last_count:
+            for s in self._slots:
+                if s['proj'] is not None:
+                    s['proj'].dead = True
+            self._slots = [{'proj': None, 'timer': 0.0} for _ in range(total)]
+            self._last_count = total
+
+        for i, slot in enumerate(self._slots):
+            proj = slot['proj']
+            if proj is not None:
+                # Reposition equidistantly
+                ang = self._ang + i * (math.tau / total)
+                proj.x = game.player.x + math.cos(ang) * self._ORBIT_R
+                proj.y = game.player.y + math.sin(ang) * self._ORBIT_R
+
+                # Check if the game loop killed it (hit an enemy, pierce=0)
+                if proj.dead:
+                    slot['proj'] = None
+                    slot['timer'] = self._respawn_time()
+                    continue
+
+                # Block enemy projectiles
+                for ep in game.enemy_projectiles:
+                    if ep.dead:
+                        continue
+                    dx = ep.x - proj.x; dy = ep.y - proj.y
+                    if dx * dx + dy * dy <= (ep.radius + proj.radius) ** 2:
+                        ep.dead = True
+                        proj.dead = True
+                        slot['proj'] = None
+                        slot['timer'] = self._respawn_time()
+                        break
+            else:
+                slot['timer'] -= dt
+                if slot['timer'] <= 0:
+                    slot['proj'] = self._spawn_orb(game, i, total)
  
  
 class SausageRPG(Weapon):
@@ -1097,8 +1140,8 @@ def _load_boss_final_img():
     if _BOSS_FINAL_IMG is not None:
         return _BOSS_FINAL_IMG
     base = os.path.dirname(os.path.abspath(__file__))
-    raw = pygame.image.load(os.path.join(base, "Boss final.png")).convert_alpha()
-    _BOSS_FINAL_IMG = pygame.transform.scale(raw, (140, 140))
+    raw = pygame.image.load(os.path.join(base, "Boss_transparente.png")).convert_alpha()
+    _BOSS_FINAL_IMG = pygame.transform.scale(raw, (190, 190))
     return _BOSS_FINAL_IMG
 
 

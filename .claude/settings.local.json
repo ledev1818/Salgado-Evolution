@@ -3,7 +3,10 @@
     "allow": [
       "Bash(pip install *)",
       "PowerShell(Get-Command py -ErrorAction SilentlyContinue)",
-      "PowerShell(Get-Command python3 -ErrorAction SilentlyContinue)"
+      "PowerShell(Get-Command python3 -ErrorAction SilentlyContinue)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('doguinho_survivors.py'\\).read\\(\\)\\); print\\('OK'\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('doguinho_survivors.py'\\).read\\(\\)\\); print\\('OK'\\)\")",
+      "Bash(py -c \"import ast; ast.parse\\(open\\('doguinho_survivors.py'\\).read\\(\\)\\); print\\('OK'\\)\")"
     ]
   }
 }
