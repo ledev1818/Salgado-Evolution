@@ -171,6 +171,30 @@ class HealPickup:
         pygame.draw.circle(surf, COL_WHITE, (x,y), 8, 2)
         pygame.draw.rect(surf, COL_WHITE, (x-1,y-4,2,8))
         pygame.draw.rect(surf, COL_WHITE, (x-4,y-1,8,2))
+
+
+class MagnetPickup:
+    DURATION = 10.0
+
+    def __init__(self, x, y):
+        self.x=x; self.y=y; self.collected=False; self.bob=0.0
+    def update(self, dt, player):
+        self.bob += dt * 4
+        d = math.hypot(player.x-self.x, player.y-self.y)
+        if d < player.pickup_radius * 1.2:
+            nx, ny = vnorm(player.x-self.x, player.y-self.y)
+            self.x += nx*700*dt; self.y += ny*700*dt
+        if d < player.radius + 10:
+            self.collected = True
+    def draw(self, surf, cam):
+        x = int(self.x-cam[0]); y = int(self.y-cam[1]+math.sin(self.bob)*2)
+        # Horseshoe magnet shape
+        pygame.draw.circle(surf, COL_XP, (x, y), 10)
+        pygame.draw.circle(surf, (40, 80, 160), (x, y), 10, 2)
+        # "U" hint: two small poles
+        pygame.draw.rect(surf, COL_WHITE, (x-5, y-3, 3, 7))
+        pygame.draw.rect(surf, COL_WHITE, (x+2, y-3, 3, 7))
+        pygame.draw.rect(surf, COL_WHITE, (x-5, y-5, 10, 3))
  
  
 # ============================================================
@@ -1353,6 +1377,8 @@ class Game:
         self.enemy_puddles: List[Projectile] = []
         self.gems: List[XPGem] = []
         self.heals: List[HealPickup] = []
+        self.magnets: List[MagnetPickup] = []
+        self.magnet_timer: float = 0.0
         self.particles: List[Particle] = []
         self.floating_text: List[FloatingText] = []
         self.cam = [0, 0]
@@ -1364,6 +1390,7 @@ class Game:
         self.paused = False
         self.choosing_upgrade = False
         self.upgrade_choices = []
+        self.rerolls = 7
         self.game_over = False
         self.victory = False
         self.boss_spawned = {}  # minute -> bool
@@ -1562,7 +1589,15 @@ class Game:
         self.player.heal(15, self)
         self.choosing_upgrade = False
         self.upgrade_choices = []
- 
+
+    def reroll_choices(self):
+        if self.rerolls <= 0:
+            return
+        choices = self._roll_choices()
+        if choices:
+            self.upgrade_choices = choices
+            self.rerolls -= 1
+
     # --- main loop ---
     def run(self):
         running = True
@@ -1584,6 +1619,7 @@ class Game:
                         if ev.key in (pygame.K_1, pygame.K_KP1): self.apply_choice(0)
                         elif ev.key in (pygame.K_2, pygame.K_KP2): self.apply_choice(1)
                         elif ev.key in (pygame.K_3, pygame.K_KP3): self.apply_choice(2)
+                        elif ev.key == pygame.K_r: self.reroll_choices()
  
             if not (self.paused or self.choosing_upgrade or self.game_over or self.victory):
                 self.update(dt)
@@ -1631,6 +1667,8 @@ class Game:
                     self.gems.append(XPGem(e.x, e.y, value=e.xp))
                 if random.random() < (0.12 if not e.is_boss else 1.0):
                     self.heals.append(HealPickup(e.x, e.y, amount=12 if not e.is_boss else 35))
+                if e.is_elite:
+                    self.magnets.append(MagnetPickup(e.x, e.y))
                 # particles
                 for _ in range(8):
                     a = random.uniform(0, math.tau); s = random.uniform(80, 200)
@@ -1740,9 +1778,37 @@ class Game:
                     self.player.x += nx * push * 0.2
                     self.player.y += ny * push * 0.2
  
+        # magnets
+        self.magnet_timer = max(0.0, self.magnet_timer - dt)
+        for m in self.magnets:
+            m.update(dt, self.player)
+            if m.collected:
+                self.magnet_timer = MagnetPickup.DURATION
+                for g in self.gems:
+                    g._magnet_spd = 200.0
+                self.floating_text.append(FloatingText(
+                    self.player.x, self.player.y - 50,
+                    "IMA ATIVADO!", color=COL_XP, life=1.5, size=20))
+        self.magnets = [m for m in self.magnets if not m.collected]
+
         # gems
         for g in self.gems:
-            g.update(dt, self.player)
+            if self.magnet_timer > 0:
+                spd = getattr(g, '_magnet_spd', 200.0)
+                spd += 500.0 * dt
+                g._magnet_spd = spd
+                dx, dy = self.player.x - g.x, self.player.y - g.y
+                d = math.hypot(dx, dy)
+                if d > 1:
+                    nx, ny = dx / d, dy / d
+                    g.x += nx * spd * dt
+                    g.y += ny * spd * dt
+                g.bob += dt * 5
+                if d < self.player.radius + 8:
+                    g.collected = True
+            else:
+                g._magnet_spd = 0.0
+                g.update(dt, self.player)
             if g.collected:
                 self.gain_xp(g.value)
         self.gems = [g for g in self.gems if not g.collected]
@@ -1788,6 +1854,7 @@ class Game:
         # gems
         for g in self.gems: g.draw(self.screen, cam)
         for h in self.heals: h.draw(self.screen, cam)
+        for m in self.magnets: m.draw(self.screen, cam)
  
         # puddles (drawn before enemies)
         for p in self.projectiles:
@@ -1884,6 +1951,17 @@ class Game:
         # Kill count
         s = self.font_small.render(f"Lanches Esmagados: {self.kill_count}", True, COL_WHITE)
         self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 38))
+
+        # Magnet timer
+        if self.magnet_timer > 0:
+            mx = 270
+            pygame.draw.circle(self.screen, COL_XP, (mx, 28), 10)
+            pygame.draw.circle(self.screen, (40, 80, 160), (mx, 28), 10, 2)
+            pygame.draw.rect(self.screen, COL_WHITE, (mx-4, 24, 2, 6))
+            pygame.draw.rect(self.screen, COL_WHITE, (mx+2, 24, 2, 6))
+            pygame.draw.rect(self.screen, COL_WHITE, (mx-4, 22, 8, 3))
+            ms = self.font_small.render(f"IMA {self.magnet_timer:.1f}s", True, COL_XP)
+            self.screen.blit(ms, (mx + 14, 20))
  
         # Weapons icons (right)
         wx = WIDTH - 16
@@ -2083,6 +2161,26 @@ class Game:
         self.screen.blit(title, (WIDTH//2-title.get_width()//2, 80))
         sub = self.font_med.render("Escolha uma melhoria (pressione 1, 2 ou 3)", True, COL_WHITE)
         self.screen.blit(sub, (WIDTH//2-sub.get_width()//2, 140))
+
+        # Reroll button
+        btn_w, btn_h = 260, 42
+        btn_x = WIDTH//2 - btn_w//2
+        btn_y = HEIGHT - 90
+        if self.rerolls > 0:
+            btn_color = (60, 50, 80)
+            border_color = COL_UI_BORDER
+            label_color = COL_WHITE
+        else:
+            btn_color = (35, 30, 45)
+            border_color = (80, 70, 90)
+            label_color = (90, 80, 100)
+        pygame.draw.rect(self.screen, btn_color, (btn_x, btn_y, btn_w, btn_h), border_radius=8)
+        pygame.draw.rect(self.screen, border_color, (btn_x, btn_y, btn_w, btn_h), 2, border_radius=8)
+        reroll_txt = f"R - Rerolar  ({self.rerolls} restante)" if self.rerolls == 1 else \
+                     f"R - Rerolar  ({self.rerolls} restantes)" if self.rerolls > 1 else \
+                     "R - Rerolar  (esgotado)"
+        rs = self.font_med.render(reroll_txt, True, label_color)
+        self.screen.blit(rs, (btn_x + btn_w//2 - rs.get_width()//2, btn_y + btn_h//2 - rs.get_height()//2))
  
         if not self.upgrade_choices:
             done = self.font_big.render("Nada mais para aprender. Pressione qualquer número.", True, COL_WHITE)
