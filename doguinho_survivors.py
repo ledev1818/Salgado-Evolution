@@ -1059,7 +1059,7 @@ def _load_pizza_img():
         return _PIZZA_IMG
     base = os.path.dirname(os.path.abspath(__file__))
     raw = pygame.image.load(os.path.join(base, "pizza_v1.png")).convert_alpha()
-    _PIZZA_IMG = pygame.transform.scale(raw, (108, 108))
+    _PIZZA_IMG = pygame.transform.scale(raw, (208, 208))
     return _PIZZA_IMG
 
 
@@ -1106,8 +1106,7 @@ class KingCalabrese(Enemy):
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
         img = _load_pizza_img()
-        rotated = pygame.transform.rotate(img, -math.degrees(self.spin))
-        surf.blit(rotated, (x - rotated.get_width()//2, y - rotated.get_height()//2))
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
@@ -1132,7 +1131,7 @@ def _load_empadao_img():
         return _EMPADAO_IMG
     base = os.path.dirname(os.path.abspath(__file__))
     raw = pygame.image.load(os.path.join(base, "empadao_v1.png")).convert_alpha()
-    _EMPADAO_IMG = pygame.transform.scale(raw, (100, 100))
+    _EMPADAO_IMG = pygame.transform.scale(raw, (208, 208))
     return _EMPADAO_IMG
 
 
