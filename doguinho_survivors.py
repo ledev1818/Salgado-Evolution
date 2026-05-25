@@ -777,6 +777,18 @@ class Enemy:
  
  
 # --- Enemy variants ---
+_PAODEQUEIJO_IMG = None
+
+def _load_paodequeijo_img():
+    global _PAODEQUEIJO_IMG
+    if _PAODEQUEIJO_IMG is not None:
+        return _PAODEQUEIJO_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "paodequeijo.png")).convert_alpha()
+    _PAODEQUEIJO_IMG = pygame.transform.scale(raw, (32, 32))
+    return _PAODEQUEIJO_IMG
+
+
 class CheeseBreadBite(Enemy):
     """Pão de Queijo - fast bouncy swarmer."""
     def __init__(self, x, y, scale=1.0):
@@ -784,18 +796,10 @@ class CheeseBreadBite(Enemy):
                          radius=14, color=COL_CHEESE, name="Pão de Queijo", xp=1)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*2)
-        pygame.draw.circle(surf, COL_CHEESE, (x,y), self.radius)
-        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius, 2)
-        # speckles
-        for ox,oy in [(-5,-3),(4,2),(-2,4),(3,-5)]:
-            pygame.draw.circle(surf, COL_BROWN, (x+ox,y+oy), 1)
-        # eyes
-        pygame.draw.circle(surf, COL_WHITE, (x-4,y-3), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x+4,y-3), 3)
-        pygame.draw.circle(surf, COL_DARK, (x-4,y-3), 1)
-        pygame.draw.circle(surf, COL_DARK, (x+4,y-3), 1)
- 
- 
+        img = _load_paodequeijo_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
+
+
 _COCA_IMG = None
 
 def _load_coca_img():
