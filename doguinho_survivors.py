@@ -2091,6 +2091,17 @@ class Game:
         s = self.font_small.render(f"Lanches Esmagados: {self.kill_count}", True, COL_WHITE)
         self.screen.blit(s, (WIDTH//2 - s.get_width()//2, 38))
 
+        # Magnet timer
+        if self.magnet_timer > 0:
+            mx = 270
+            pygame.draw.circle(self.screen, COL_XP, (mx, 28), 10)
+            pygame.draw.circle(self.screen, (40, 80, 160), (mx, 28), 10, 2)
+            pygame.draw.rect(self.screen, COL_WHITE, (mx-4, 24, 2, 6))
+            pygame.draw.rect(self.screen, COL_WHITE, (mx+2, 24, 2, 6))
+            pygame.draw.rect(self.screen, COL_WHITE, (mx-4, 22, 8, 3))
+            ms = self.font_small.render(f"IMA {self.magnet_timer:.1f}s", True, COL_XP)
+            self.screen.blit(ms, (mx + 14, 20))
+
         # Weapons icons (right)
         wx = WIDTH - 16
         for w in reversed(self.weapons):
@@ -2429,6 +2440,13 @@ def _draw_tutorial(screen, fonts, t_ms):
 
 def main():
     pygame.init()
+    try:
+        base = os.path.dirname(os.path.abspath(__file__))
+        pygame.mixer.music.load(os.path.join(base, "música de fundo.mp3"))
+        pygame.mixer.music.set_volume(0.5)
+        pygame.mixer.music.play(-1)
+    except Exception:
+        pass
     pygame.display.set_caption("Doguinho Survivors")
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     game = Game(screen)
