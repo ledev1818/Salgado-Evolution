@@ -977,7 +977,7 @@ def _load_esfiha_img():
         return _ESFIHA_IMG
     base = os.path.dirname(os.path.abspath(__file__))
     raw = pygame.image.load(os.path.join(base, "esfiha_v2.png")).convert_alpha()
-    _ESFIHA_IMG = pygame.transform.scale(raw, (64, 64))
+    _ESFIHA_IMG = pygame.transform.scale(raw, (128, 128))
     return _ESFIHA_IMG
 
 
@@ -1019,7 +1019,7 @@ def _load_paodemel_img():
         return _PAODEMEL_IMG
     base = os.path.dirname(os.path.abspath(__file__))
     raw = pygame.image.load(os.path.join(base, "paodemel_v1.png")).convert_alpha()
-    _PAODEMEL_IMG = pygame.transform.scale(raw, (56, 56))
+    _PAODEMEL_IMG = pygame.transform.scale(raw, (224, 224))
     return _PAODEMEL_IMG
 
 
