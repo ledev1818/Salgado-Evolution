@@ -10,7 +10,12 @@
       "Bash(python -m py_compile doguinho_survivors.py)",
       "Bash(py -m py_compile doguinho_survivors.py)",
       "PowerShell($paths = $env:PATH -split ';'; $paths | Where-Object { $_ -match 'python|conda|miniconda' })",
-      "PowerShell($pyexe = \"C:\\\\Users\\\\leder\\\\AppData\\\\Roaming\\\\uv\\\\python\\\\cpython-3.14-windows-x86_64-none\\\\python.exe\"; & $pyexe -m py_compile \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\\\\doguinho_survivors.py\"; if \\($?\\) { \"OK\" } else { \"ERRO\" })"
+      "PowerShell($pyexe = \"C:\\\\Users\\\\leder\\\\AppData\\\\Roaming\\\\uv\\\\python\\\\cpython-3.14-windows-x86_64-none\\\\python.exe\"; & $pyexe -m py_compile \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\\\\doguinho_survivors.py\"; if \\($?\\) { \"OK\" } else { \"ERRO\" })",
+      "Bash(Remove-Item \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\\\\functions.py\")",
+      "Bash(rm \"c:/Insper/DSoft/Doguinho-Survivors/Salgado-Survivors/functions.py\")"
+    ],
+    "additionalDirectories": [
+      "c:\\Insper\\DSoft\\Doguinho-Survivors\\Salgado-Survivors"
     ]
   }
 }

@@ -2446,6 +2446,13 @@ def main():
     # state: "title" -> "tutorial" -> game
     state = "title"
 
+    # Carrega e escala a capa para a tela inteira
+    try:
+        cover_img = pygame.image.load(os.path.join(os.path.dirname(__file__), "Capa_1.0.png")).convert()
+        cover_img = pygame.transform.scale(cover_img, (WIDTH, HEIGHT))
+    except Exception:
+        cover_img = None
+
     while state != "game":
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
@@ -2459,23 +2466,20 @@ def main():
         t_ms = pygame.time.get_ticks()
 
         if state == "title":
-            screen.fill(COL_FLOOR_A)
-            # decorative hotdog
-            pygame.draw.ellipse(screen, COL_BUN, (WIDTH//2-90, 280, 180, 80))
-            pygame.draw.ellipse(screen, COL_BROWN, (WIDTH//2-90, 280, 180, 80), 4)
-            pygame.draw.ellipse(screen, COL_SAUSAGE, (WIDTH//2-78, 300, 156, 50))
-            pygame.draw.ellipse(screen, COL_SAUSAGE_D, (WIDTH//2-78, 300, 156, 50), 3)
-            pts = []
-            for i in range(-66, 67, 6):
-                pts.append((WIDTH//2 + i, 296 + math.sin(i*0.4 + t_ms*0.003)*6))
-            pygame.draw.lines(screen, COL_MUSTARD, False, pts, 5)
-            t = font_big.render("DOGUINHO SURVIVORS", True, COL_KETCHUP)
-            screen.blit(t, (WIDTH//2-t.get_width()//2, 120))
-            sub = font_med.render("Um cachorro-quente vs. o apocalipse dos lanches.", True, COL_DARK)
-            screen.blit(sub, (WIDTH//2-sub.get_width()//2, 200))
-            prompt = font_med.render("Pressione qualquer tecla para começar", True, COL_DARK)
-            prompt.set_alpha(int(120 + 135*abs(math.sin(t_ms*0.003))))
-            screen.blit(prompt, (WIDTH//2-prompt.get_width()//2, 500))
+            if cover_img:
+                screen.blit(cover_img, (0, 0))
+            else:
+                screen.fill(COL_FLOOR_A)
+
+            # Prompt pulsante bem abaixo, centralizado horizontalmente
+            alpha = int(120 + 135 * abs(math.sin(t_ms * 0.003)))
+            prompt_font = pygame.font.SysFont("Arial", 28, bold=True)
+            prompt = prompt_font.render("Pressione qualquer tecla para começar", True, (255, 255, 255))
+            surf = pygame.Surface(prompt.get_size(), pygame.SRCALPHA)
+            surf.fill((0, 0, 0, 0))
+            surf.blit(prompt, (0, 0))
+            surf.set_alpha(alpha)
+            screen.blit(surf, (WIDTH // 2 - prompt.get_width() // 2, HEIGHT - 70))
 
         elif state == "tutorial":
             _draw_tutorial(screen, fonts, t_ms)
