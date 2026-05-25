@@ -24,7 +24,10 @@
       "PowerShell(pip show pygame 2>&1)",
       "PowerShell(pip3 show pygame 2>&1)",
       "PowerShell(& \"C:\\\\Users\\\\leder\\\\.local\\\\bin\\\\python3.14.exe\" -m pip list 2>&1)",
-      "PowerShell($env:PATH -split \";\" | ForEach-Object { if \\(Test-Path \"$_\\\\python.exe\"\\) { \"$_ -> has python.exe\" } })"
+      "PowerShell($env:PATH -split \";\" | ForEach-Object { if \\(Test-Path \"$_\\\\python.exe\"\\) { \"$_ -> has python.exe\" } })",
+      "Bash(python3 doguinho_survivors.py)",
+      "Bash(where py *)",
+      "Bash(py --version)"
     ],
     "additionalDirectories": [
       "c:\\Insper\\DSoft\\Doguinho-Survivors\\Salgado-Survivors"
