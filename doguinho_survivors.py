@@ -1052,6 +1052,7 @@ class HoneyBreadHoverer(Enemy):
  
  
 _PIZZA_IMG = None
+_PIZZA_SLICE_IMG = None
 
 def _load_pizza_img():
     global _PIZZA_IMG
@@ -1061,6 +1062,15 @@ def _load_pizza_img():
     raw = pygame.image.load(os.path.join(base, "pizza_v1.png")).convert_alpha()
     _PIZZA_IMG = pygame.transform.scale(raw, (208, 208))
     return _PIZZA_IMG
+
+def _load_pizza_slice_img():
+    global _PIZZA_SLICE_IMG
+    if _PIZZA_SLICE_IMG is not None:
+        return _PIZZA_SLICE_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "projetil_pizza_v1.png")).convert_alpha()
+    _PIZZA_SLICE_IMG = pygame.transform.scale(raw, (48, 48))
+    return _PIZZA_SLICE_IMG
 
 
 class KingCalabrese(Enemy):
@@ -1077,21 +1087,19 @@ class KingCalabrese(Enemy):
         self.spin += dt * 3
         self.shot_t -= dt
         if self.shot_t <= 0:
-            self.shot_t = 0.75
+            self.shot_t = 1.5
             # 6 slice projectiles in a pinwheel
             for k in range(6):
                 a = self.spin + k * math.pi/3
                 spd = 220
                 def draw_sl(p, surf, cam):
-                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
-                    pygame.draw.polygon(surf, COL_BUN,
-                        [(x,y),
-                         (x+math.cos(p.angle-0.3)*14, y+math.sin(p.angle-0.3)*14),
-                         (x+math.cos(p.angle+0.3)*14, y+math.sin(p.angle+0.3)*14)])
-                    pygame.draw.circle(surf, COL_PEPPERONI,
-                        (x+int(math.cos(p.angle)*8), y+int(math.sin(p.angle)*8)), 3)
+                    x = int(p.x - cam[0]); y = int(p.y - cam[1])
+                    img = _load_pizza_slice_img()
+                    angle_deg = 270 - math.degrees(p.angle)
+                    rotated = pygame.transform.rotate(img, angle_deg)
+                    surf.blit(rotated, (x - rotated.get_width()//2, y - rotated.get_height()//2))
                 pp = Projectile(self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
-                                damage=12, color=COL_BUN, radius=8, life=3.0,
+                                damage=12, color=COL_BUN, radius=12, life=3.0,
                                 owner_tag="enemy", draw_fn=draw_sl)
                 pp.angle = a
                 game.enemy_projectiles.append(pp)
@@ -1483,8 +1491,7 @@ class Player:
             frame_keys = ["doguinho_normal", "doguinho_abaixado"]
         key = frame_keys[self.anim_frame]
 
-        use_iframe = self.iframe > 0 and int(self.iframe * 20) % 2 == 0
-        img = sprites["iframe"][key] if use_iframe else sprites["normal"][key]
+        img = sprites["normal"][key]
 
         if self.facing == -1:
             img = pygame.transform.flip(img, True, False)
@@ -1646,7 +1653,7 @@ class Game:
     def _spawn_miniboss(self, m, minute):
         x, y = self._ring_pos()
         scale = 1.0 + minute*0.15
-        if m % 10 == 5:
+        if m % 4 == 2:
             self.enemies.append(KingCalabrese(x, y, scale))
         else:
             self.enemies.append(ChickenPieMatron(x, y, scale))
