@@ -1,9 +1,4 @@
 ﻿"""
-================================================================
-  DOGUINHO SURVIVORS
-  Um roguelite estilo Vampire Survivors com um cachorro-quente fujão.
-================================================================
-   # tentativa de refazer o commit errado
 CONTROLES
   WASD / Setas do Teclado .. Mover
   ESC ...................... Pausar / Sair da pausa
@@ -243,6 +238,30 @@ class Projectile:
         pygame.draw.circle(surf, COL_DARK, (x,y), self.radius, 1)
  
  
+_CROISSANT_IMG = None
+
+def _load_croissant_img():
+    global _CROISSANT_IMG
+    if _CROISSANT_IMG is not None:
+        return _CROISSANT_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "croissant_bumeranguev1.png")).convert_alpha()
+    _CROISSANT_IMG = pygame.transform.scale(raw, (80, 80))
+    return _CROISSANT_IMG
+
+
+_PIMENTA_IMG = None
+
+def _load_pimenta_img():
+    global _PIMENTA_IMG
+    if _PIMENTA_IMG is not None:
+        return _PIMENTA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "pimentav1.png")).convert_alpha()
+    _PIMENTA_IMG = pygame.transform.scale(raw, (70, 70))
+    return _PIMENTA_IMG
+
+
 # ============================================================
 #  WEAPONS
 # ============================================================
@@ -344,18 +363,9 @@ class BoomerangCroissant(Weapon):
                 p._cleared = True
         def draw_cr(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            a = p.angle
-            r_out = 15
-            outer = [(x+math.cos(a-1.15+t*2.3)*r_out,
-                      y+math.sin(a-1.15+t*2.3)*r_out) for t in [i/9 for i in range(10)]]
-            inner = [(x+math.cos(a-0.75+t*1.5)*(r_out-7)+math.cos(a)*5,
-                      y+math.sin(a-0.75+t*1.5)*(r_out-7)+math.sin(a)*5) for t in [i/9 for i in range(10)]]
-            poly = outer + list(reversed(inner))
-            pygame.draw.polygon(surf, (175,120,42), poly)
-            pygame.draw.polygon(surf, COL_BUN, [(x+(px-x)*0.85,y+(py-y)*0.85) for px,py in poly])
-            pygame.draw.circle(surf, (255,235,160),
-                (int(x+math.cos(a+0.5)*(r_out-5)), int(y+math.sin(a+0.5)*(r_out-5))), 2)
-            pygame.draw.polygon(surf, COL_BROWN, poly, 2)
+            img = _load_croissant_img()
+            rotated = pygame.transform.rotate(img, -math.degrees(p.angle))
+            surf.blit(rotated, (x - rotated.get_width()//2, y - rotated.get_height()//2))
         for k in range(n_boom):
             spread = (k - (n_boom-1)/2) * 0.38
             ca, sa = math.cos(spread), math.sin(spread)
@@ -431,17 +441,10 @@ class SpicySauce(Weapon):
         n_shots = 1 + self.extra_shots
         def draw_sp(p, surf, cam):
             x=int(p.x-cam[0]); y=int(p.y-cam[1])
-            r = p.radius
-            pygame.draw.circle(surf, (200,60,10), (x,y), r+3)
-            pygame.draw.circle(surf, COL_KETCHUP, (x,y), r+1)
-            pygame.draw.circle(surf, COL_SPICY, (x,y), r)
-            pygame.draw.circle(surf, (255,160,40), (x,y), r-3)
-            pygame.draw.circle(surf, (255,230,80), (x,y), r-5)
-            ang_fire = math.atan2(p.vy, p.vx) + math.pi
-            for k in range(3):
-                fa = ang_fire + (k-1)*0.35
-                pygame.draw.line(surf, (255,120,20), (x,y),
-                    (int(x+math.cos(fa)*(r+4)), int(y+math.sin(fa)*(r+4))), 2)
+            img = _load_pimenta_img()
+            angle = 90 - math.degrees(math.atan2(p.vy, p.vx))
+            rotated = pygame.transform.rotate(img, angle)
+            surf.blit(rotated, (x - rotated.get_width()//2, y - rotated.get_height()//2))
             game.particles.append(Particle(p.x, p.y,
                 random.uniform(-30,30), random.uniform(-30,30),
                 0.3, COL_SPICY, size=4, grow=-6))
@@ -698,6 +701,8 @@ class Enemy:
         self.is_elite=False; self.is_boss=False
  
     def take_damage(self, dmg, game, crit=False, knock=None):
+        if self.is_boss:
+            knock = None
         self.hp -= dmg
         game.floating_text.append(FloatingText(
             self.x + random.randint(-8,8), self.y - self.radius,
@@ -1178,29 +1183,124 @@ class SpoiledHotdog(Enemy):
         self.phase = 1
         self.shot_t = 1.0
         self.split_t = 12.0
+        # Special attack state machine
+        self.special_t = 7.0
+        self.special_state = 'idle'   # 'idle', 'warning', 'burst', 'charge'
+        self.pending_attack = None
+        self.warn_t = 0.0
+        self.attack_t = 0.0
+        self.burst_fire_t = 0.0
+        self.charge_dx = 0.0
+        self.charge_dy = 1.0
+        self._charge_hit = False
     def ai(self, dt, game):
         # Phase transitions
         if self.hp < self.max_hp * 0.66 and self.phase == 1:
             self.phase = 2
         if self.hp < self.max_hp * 0.33 and self.phase == 2:
             self.phase = 3
-        super().ai(dt, game)
-        self.shot_t -= dt
-        if self.shot_t <= 0:
-            self.shot_t = max(0.5, 1.4 - self.phase*0.25)
-            # ring of curdled mustard
-            count = 8 + self.phase*4
-            for k in range(count):
-                a = k * math.tau / count + self.bob*0.2
-                spd = 200 + self.phase*30
-                def draw_cm(p, surf, cam):
-                    x=int(p.x-cam[0]); y=int(p.y-cam[1])
-                    pygame.draw.circle(surf, (170,160,30), (x,y), 9)
-                    pygame.draw.circle(surf, (100,90,10), (x,y), 9, 1)
-                game.enemy_projectiles.append(Projectile(
-                    self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
-                    damage=12, radius=9, life=3.0,
-                    owner_tag="enemy", draw_fn=draw_cm))
+
+        # --- Special attack state machine ---
+        if self.special_state == 'idle':
+            self.special_t -= dt
+            if self.special_t <= 0:
+                self.pending_attack = random.choice(['burst', 'charge'])
+                self.special_state = 'warning'
+                self.warn_t = 1.0
+                label = "RAJADA DE PROJÉTEIS!" if self.pending_attack == 'burst' else "INVESTIDA!"
+                game.floating_text.append(FloatingText(
+                    self.x, self.y - 110, f"!! {label}",
+                    color=(255, 40, 40), life=1.2, size=26))
+
+        elif self.special_state == 'warning':
+            self.warn_t -= dt
+            if self.warn_t <= 0:
+                if self.pending_attack == 'burst':
+                    self.special_state = 'burst'
+                    self.attack_t = 4.0
+                    self.burst_fire_t = 0.0
+                else:
+                    self.special_state = 'charge'
+                    self.attack_t = 1.8
+                    self.charge_dx, self.charge_dy = vnorm(
+                        game.player.x - self.x, game.player.y - self.y)
+                    self._charge_hit = False
+
+        elif self.special_state == 'burst':
+            self.attack_t -= dt
+            self.burst_fire_t -= dt
+            if self.burst_fire_t <= 0:
+                self.burst_fire_t = 0.12
+                dx, dy = vnorm(game.player.x - self.x, game.player.y - self.y)
+                for k in range(3):
+                    spread = (k - 1) * 0.22
+                    ca, sa = math.cos(spread), math.sin(spread)
+                    vx = (dx*ca - dy*sa) * 380
+                    vy = (dx*sa + dy*ca) * 380
+                    def draw_burst(p, surf, cam):
+                        bx = int(p.x - cam[0]); by = int(p.y - cam[1])
+                        pygame.draw.circle(surf, (180, 60, 20), (bx, by), 9)
+                        pygame.draw.circle(surf, (255, 140, 40), (bx, by), 6)
+                        pygame.draw.circle(surf, (255, 220, 80), (bx, by), 3)
+                    game.enemy_projectiles.append(Projectile(
+                        self.x, self.y, vx, vy,
+                        damage=15, radius=9, life=2.5,
+                        owner_tag="enemy", draw_fn=draw_burst))
+            if self.attack_t <= 0:
+                self.special_state = 'idle'
+                self.special_t = 7.0
+
+        elif self.special_state == 'charge':
+            self.attack_t -= dt
+            self.x += self.charge_dx * 650 * dt
+            self.y += self.charge_dy * 650 * dt
+            for _ in range(3):
+                game.particles.append(Particle(
+                    self.x + random.uniform(-25, 25),
+                    self.y + random.uniform(-25, 25),
+                    -self.charge_dx * 80 + random.uniform(-60, 60),
+                    -self.charge_dy * 80 + random.uniform(-60, 60),
+                    0.5, COL_MOLD, size=12, grow=-15))
+            if not self._charge_hit:
+                cdx = game.player.x - self.x
+                cdy = game.player.y - self.y
+                if math.hypot(cdx, cdy) < self.radius + game.player.radius:
+                    self._charge_hit = True
+                    self.touch_cd = 1.5
+                    game.player.take_damage(75, game)
+                    game.shake(12, 0.4)
+                    game.floating_text.append(FloatingText(
+                        self.x, self.y - 90, "INVESTIDA!",
+                        color=(255, 50, 50), life=1.0, size=28))
+            if self.attack_t <= 0 or self._charge_hit:
+                self.special_state = 'idle'
+                self.special_t = 7.0
+            return  # skip normal movement during charge
+
+        # --- Normal movement (idle / warning / burst) ---
+        dx, dy = vnorm(game.player.x - self.x, game.player.y - self.y)
+        sp = self.speed * self.slow_mult
+        self.x += dx * sp * dt
+        self.y += dy * sp * dt
+
+        # Ring shots (paused during burst to avoid overlap)
+        if self.special_state != 'burst':
+            self.shot_t -= dt
+            if self.shot_t <= 0:
+                self.shot_t = max(0.5, 1.4 - self.phase*0.25)
+                count = 8 + self.phase*4
+                for k in range(count):
+                    a = k * math.tau / count + self.bob*0.2
+                    spd = 200 + self.phase*30
+                    def draw_cm(p, surf, cam):
+                        x=int(p.x-cam[0]); y=int(p.y-cam[1])
+                        pygame.draw.circle(surf, (170,160,30), (x,y), 9)
+                        pygame.draw.circle(surf, (100,90,10), (x,y), 9, 1)
+                    game.enemy_projectiles.append(Projectile(
+                        self.x, self.y, math.cos(a)*spd, math.sin(a)*spd,
+                        damage=12, radius=9, life=3.0,
+                        owner_tag="enemy", draw_fn=draw_cm))
+
         if self.phase >= 2:
             self.split_t -= dt
             if self.split_t <= 0:
@@ -1212,6 +1312,15 @@ class SpoiledHotdog(Enemy):
                     game.enemies.append(MaggotSausage(rx, ry))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
+        # Warning flash: 3 pulses in 1 second
+        if self.special_state == 'warning':
+            flash_period = 1.0 / 6.0
+            if self.warn_t > 0 and int(self.warn_t / flash_period) % 2 == 1:
+                pygame.draw.circle(surf, (255, 30, 30), (x, y), self.radius + 22, 10)
+                pygame.draw.circle(surf, (255, 120, 120), (x, y), self.radius + 34, 4)
+        # Charge state: red glow outline
+        elif self.special_state == 'charge':
+            pygame.draw.circle(surf, (220, 50, 50), (x, y), self.radius + 12, 6)
         img = _load_boss_final_img()
         surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
@@ -1450,8 +1559,8 @@ class Game:
             if int(self.time) > 0 and int(self.time) % 90 == 0 and not self.boss_spawned.get(int(self.time)):
                 self.boss_spawned[int(self.time)] = True
                 self._spawn_elite(minute)
-        # Mini-boss every 5 minutes
-        for m in (5, 15, 20, 25):
+        # Mini-boss every 2 minutes
+        for m in (2, 4, 6, 8):
             key = f"mb_{m}"
             if minute >= m and not self.boss_spawned.get(key):
                 self.boss_spawned[key] = True
