@@ -27,7 +27,10 @@
       "PowerShell($env:PATH -split \";\" | ForEach-Object { if \\(Test-Path \"$_\\\\python.exe\"\\) { \"$_ -> has python.exe\" } })",
       "Bash(python3 doguinho_survivors.py)",
       "Bash(where py *)",
-      "Bash(py --version)"
+      "Bash(py --version)",
+      "Bash(dir \"c:\\\\Users\\\\marco\\\\OneDrive\\\\Área de Trabalho\\\\PI DESOFT\\\\Salgado-Survivors\\\\paodequeijo.png\")",
+      "Bash(python -c ' *)",
+      "Bash(python -c \"import py_compile; py_compile.compile\\(r'c:\\\\Users\\\\marco\\\\OneDrive\\\\Área de Trabalho\\\\PI DESOFT\\\\Salgado-Survivors\\\\doguinho_survivors.py', doraise=True\\); print\\('Sem erros de sintaxe'\\)\")"
     ],
     "additionalDirectories": [
       "c:\\Insper\\DSoft\\Doguinho-Survivors\\Salgado-Survivors"

@@ -1,4 +1,4 @@
-﻿"""
+"""
 CONTROLES
   WASD / Setas do Teclado .. Mover
   ESC ...................... Pausar / Sair da pausa
@@ -784,7 +784,7 @@ def _load_paodequeijo_img():
     if _PAODEQUEIJO_IMG is not None:
         return _PAODEQUEIJO_IMG
     base = os.path.dirname(os.path.abspath(__file__))
-    raw = pygame.image.load(os.path.join(base, "paodequeijo.png")).convert_alpha()
+    raw = pygame.image.load(os.path.join(base, "paodequeijo.png.png")).convert_alpha()
     _PAODEQUEIJO_IMG = pygame.transform.scale(raw, (32, 32))
     return _PAODEQUEIJO_IMG
 
