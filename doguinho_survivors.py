@@ -2440,6 +2440,13 @@ def _draw_tutorial(screen, fonts, t_ms):
 
 def main():
     pygame.init()
+    try:
+        base = os.path.dirname(os.path.abspath(__file__))
+        pygame.mixer.music.load(os.path.join(base, "música de fundo.mp3"))
+        pygame.mixer.music.set_volume(0.5)
+        pygame.mixer.music.play(-1)
+    except Exception:
+        pass
     pygame.display.set_caption("Doguinho Survivors")
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     game = Game(screen)
