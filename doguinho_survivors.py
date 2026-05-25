@@ -2291,7 +2291,12 @@ class Game:
         self.screen.blit(sub, (WIDTH//2-sub.get_width()//2, 140))
 
         # Reroll button
-        btn_w, btn_h = 260, 42
+        reroll_txt = f"R - Rerolar  ({self.rerolls} restante)" if self.rerolls == 1 else \
+                     f"R - Rerolar  ({self.rerolls} restantes)" if self.rerolls > 1 else \
+                     "R - Rerolar  (esgotado)"
+        rs = self.font_small.render(reroll_txt, True, (255,255,255))
+        btn_w = max(260, rs.get_width() + 32)
+        btn_h = 42
         btn_x = WIDTH//2 - btn_w//2
         btn_y = HEIGHT - 90
         if self.rerolls > 0:
@@ -2304,10 +2309,7 @@ class Game:
             label_color = (90, 80, 100)
         pygame.draw.rect(self.screen, btn_color, (btn_x, btn_y, btn_w, btn_h), border_radius=8)
         pygame.draw.rect(self.screen, border_color, (btn_x, btn_y, btn_w, btn_h), 2, border_radius=8)
-        reroll_txt = f"R - Rerolar  ({self.rerolls} restante)" if self.rerolls == 1 else \
-                     f"R - Rerolar  ({self.rerolls} restantes)" if self.rerolls > 1 else \
-                     "R - Rerolar  (esgotado)"
-        rs = self.font_med.render(reroll_txt, True, label_color)
+        rs = self.font_small.render(reroll_txt, True, label_color)
         self.screen.blit(rs, (btn_x + btn_w//2 - rs.get_width()//2, btn_y + btn_h//2 - rs.get_height()//2))
  
         if not self.upgrade_choices:
@@ -2342,8 +2344,11 @@ class Game:
                 name = obj.name; desc = obj.desc; typ = f"PASSIVO NVL {obj.level} -> {obj.level+1}"
  
             ts = self.font_small.render(typ, True, COL_XP if "ARMA" in typ else COL_MUSTARD)
+            if ts.get_width() > card_w - 16:
+                ts = pygame.transform.smoothscale(ts, (card_w - 16, ts.get_height()))
             self.screen.blit(ts, (cx+card_w//2-ts.get_width()//2, y0+50))
-            ns = self.font_big.render(name, True, COL_WHITE)
+            name_font = self.font_big if self.font_big.size(name)[0] <= card_w - 24 else self.font_med
+            ns = name_font.render(name, True, COL_WHITE)
             self.screen.blit(ns, (cx+card_w//2-ns.get_width()//2, y0+140))
             # description wrap
             self._wrap_text(desc, self.font_small, cx+16, y0+200, card_w-32, COL_WHITE)
