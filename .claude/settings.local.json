@@ -12,7 +12,19 @@
       "PowerShell($paths = $env:PATH -split ';'; $paths | Where-Object { $_ -match 'python|conda|miniconda' })",
       "PowerShell($pyexe = \"C:\\\\Users\\\\leder\\\\AppData\\\\Roaming\\\\uv\\\\python\\\\cpython-3.14-windows-x86_64-none\\\\python.exe\"; & $pyexe -m py_compile \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\\\\doguinho_survivors.py\"; if \\($?\\) { \"OK\" } else { \"ERRO\" })",
       "Bash(Remove-Item \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\\\\functions.py\")",
-      "Bash(rm \"c:/Insper/DSoft/Doguinho-Survivors/Salgado-Survivors/functions.py\")"
+      "Bash(rm \"c:/Insper/DSoft/Doguinho-Survivors/Salgado-Survivors/functions.py\")",
+      "Bash(git show *)",
+      "Bash(python doguinho_survivors.py)",
+      "Bash(dir \"música*\")",
+      "Bash(dir \"musica*\")",
+      "Bash(dir \"*.mp3\")",
+      "PowerShell($env:PATH -split \";\" | Where-Object { $_ -match \"python|conda|anaconda\" -or \\(Test-Path \"$_\\\\python.exe\"\\) })",
+      "PowerShell(cd \"c:\\\\Insper\\\\DSoft\\\\Doguinho-Survivors\\\\Salgado-Survivors\"; Get-ChildItem -Recurse -Filter \"python.exe\" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch \"WindowsApps\" } | Select-Object FullName)",
+      "PowerShell(Get-ChildItem \"C:\\\\\", \"C:\\\\Users\\\\leder\", \"C:\\\\Program Files\", \"C:\\\\Program Files \\(x86\\)\" -Recurse -Filter \"python.exe\" -ErrorAction SilentlyContinue -Depth 5 | Where-Object { $_.FullName -notmatch \"WindowsApps\" } | Select-Object FullName)",
+      "PowerShell(pip show pygame 2>&1)",
+      "PowerShell(pip3 show pygame 2>&1)",
+      "PowerShell(& \"C:\\\\Users\\\\leder\\\\.local\\\\bin\\\\python3.14.exe\" -m pip list 2>&1)",
+      "PowerShell($env:PATH -split \";\" | ForEach-Object { if \\(Test-Path \"$_\\\\python.exe\"\\) { \"$_ -> has python.exe\" } })"
     ],
     "additionalDirectories": [
       "c:\\Insper\\DSoft\\Doguinho-Survivors\\Salgado-Survivors"

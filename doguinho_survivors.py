@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import List, Tuple, Optional, Callable
  
 import pygame
- 
+
 # ============================================================
 #  CONFIG
 # ============================================================
