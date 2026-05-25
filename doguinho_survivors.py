@@ -929,6 +929,18 @@ class RedBullCharger(Enemy):
         surf.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
 
 
+_COXINHA_IMG = None
+
+def _load_coxinha_img():
+    global _COXINHA_IMG
+    if _COXINHA_IMG is not None:
+        return _COXINHA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "coxinha_v1.png")).convert_alpha()
+    _COXINHA_IMG = pygame.transform.scale(raw, (65, 65))
+    return _COXINHA_IMG
+
+
 class ChickenCroquette(Enemy):
     """Crispy charger. Splashes oil on death."""
     def __init__(self, x, y, scale=1.0):
@@ -953,17 +965,22 @@ class ChickenCroquette(Enemy):
             game.projectiles.append(p)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*1)
-        # oval crispy body
-        pygame.draw.ellipse(surf, COL_BUN, (x-18, y-14, 36, 28))
-        pygame.draw.ellipse(surf, COL_BROWN, (x-18, y-14, 36, 28), 2)
-        for ox,oy in [(-8,-2),(-2,4),(6,-4),(8,3),(2,-6)]:
-            pygame.draw.circle(surf, COL_BROWN, (x+ox,y+oy), 1)
-        pygame.draw.circle(surf, COL_WHITE, (x-6,y-4), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x+6,y-4), 3)
-        pygame.draw.circle(surf, COL_DARK, (x-6,y-4), 1)
-        pygame.draw.circle(surf, COL_DARK, (x+6,y-4), 1)
+        img = _load_coxinha_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
  
  
+_ESFIHA_IMG = None
+
+def _load_esfiha_img():
+    global _ESFIHA_IMG
+    if _ESFIHA_IMG is not None:
+        return _ESFIHA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "esfiha_v2.png")).convert_alpha()
+    _ESFIHA_IMG = pygame.transform.scale(raw, (64, 64))
+    return _ESFIHA_IMG
+
+
 class MeatSfihaStomper(Enemy):
     """Elite: lobs meat projectiles, slow but tough."""
     def __init__(self, x, y, scale=1.0):
@@ -989,19 +1006,23 @@ class MeatSfihaStomper(Enemy):
                     owner_tag="enemy", draw_fn=draw_m))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
-        # open-faced pie
-        pygame.draw.circle(surf, COL_BUN, (x,y), self.radius)
-        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius, 3)
-        pygame.draw.circle(surf, (110,60,30), (x,y), self.radius-6)
-        for ox,oy in [(-8,-4),(6,-2),(2,8),(-6,6),(8,5)]:
-            pygame.draw.circle(surf, (160,90,50), (x+ox,y+oy), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x-6,y-3), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x+6,y-3), 3)
-        pygame.draw.circle(surf, COL_DARK, (x-6,y-3), 1)
-        pygame.draw.circle(surf, COL_DARK, (x+6,y-3), 1)
+        img = _load_esfiha_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
+_PAODEMEL_IMG = None
+
+def _load_paodemel_img():
+    global _PAODEMEL_IMG
+    if _PAODEMEL_IMG is not None:
+        return _PAODEMEL_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "paodemel_v1.png")).convert_alpha()
+    _PAODEMEL_IMG = pygame.transform.scale(raw, (56, 56))
+    return _PAODEMEL_IMG
+
+
 class HoneyBreadHoverer(Enemy):
     """Elite: drops slowing honey pools."""
     def __init__(self, x, y, scale=1.0):
@@ -1025,17 +1046,23 @@ class HoneyBreadHoverer(Enemy):
             game.enemy_puddles.append(p)
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1]+math.sin(self.bob)*3)
-        pygame.draw.ellipse(surf, COL_HONEY, (x-22, y-16, 44, 32))
-        pygame.draw.ellipse(surf, COL_BROWN, (x-22, y-16, 44, 32), 3)
-        # drip
-        pygame.draw.circle(surf, COL_HONEY, (x, y+14), 4)
-        pygame.draw.circle(surf, COL_WHITE, (x-7,y-4), 3)
-        pygame.draw.circle(surf, COL_WHITE, (x+7,y-4), 3)
-        pygame.draw.circle(surf, COL_DARK, (x-7,y-4), 1)
-        pygame.draw.circle(surf, COL_DARK, (x+7,y-4), 1)
+        img = _load_paodemel_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
+_PIZZA_IMG = None
+
+def _load_pizza_img():
+    global _PIZZA_IMG
+    if _PIZZA_IMG is not None:
+        return _PIZZA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "pizza_v1.png")).convert_alpha()
+    _PIZZA_IMG = pygame.transform.scale(raw, (108, 108))
+    return _PIZZA_IMG
+
+
 class KingCalabrese(Enemy):
     """Miniboss: spinning pizza shooting slices and detaching pepperoni minions."""
     def __init__(self, x, y, scale=1.0):
@@ -1078,22 +1105,9 @@ class KingCalabrese(Enemy):
                 game.enemies.append(PepperoniMinion(rx, ry))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
-        # base
-        pygame.draw.circle(surf, COL_BUN, (x,y), self.radius+4)
-        pygame.draw.circle(surf, COL_BROWN, (x,y), self.radius+4, 3)
-        pygame.draw.circle(surf, COL_CHEESE, (x,y), self.radius)
-        # pepperoni dots that spin
-        for k in range(8):
-            a = self.spin + k*math.pi/4
-            px = x + math.cos(a)*(self.radius-12)
-            py = y + math.sin(a)*(self.radius-12)
-            pygame.draw.circle(surf, COL_PEPPERONI, (int(px), int(py)), 6)
-            pygame.draw.circle(surf, (130,30,30), (int(px), int(py)), 6, 1)
-        # crown
-        pygame.draw.polygon(surf, COL_MUSTARD,
-            [(x-20, y-self.radius), (x-10, y-self.radius-14),
-             (x, y-self.radius-6), (x+10, y-self.radius-14),
-             (x+20, y-self.radius)])
+        img = _load_pizza_img()
+        rotated = pygame.transform.rotate(img, -math.degrees(self.spin))
+        surf.blit(rotated, (x - rotated.get_width()//2, y - rotated.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
@@ -1110,6 +1124,18 @@ class PepperoniMinion(Enemy):
                 (x+random.randint(-4,4), y+random.randint(-4,4)), 1)
  
  
+_EMPADAO_IMG = None
+
+def _load_empadao_img():
+    global _EMPADAO_IMG
+    if _EMPADAO_IMG is not None:
+        return _EMPADAO_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "empadao_v1.png")).convert_alpha()
+    _EMPADAO_IMG = pygame.transform.scale(raw, (100, 100))
+    return _EMPADAO_IMG
+
+
 class ChickenPieMatron(Enemy):
     """Miniboss: golden pie, spawns Croquette minions and breathes steam."""
     def __init__(self, x, y, scale=1.0):
@@ -1145,20 +1171,8 @@ class ChickenPieMatron(Enemy):
                     owner_tag="enemy", draw_fn=draw_st))
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
-        pygame.draw.ellipse(surf, COL_BUN, (x-self.radius, y-self.radius+2,
-                                            self.radius*2, self.radius*2-4))
-        pygame.draw.ellipse(surf, COL_BROWN, (x-self.radius, y-self.radius+2,
-                                              self.radius*2, self.radius*2-4), 3)
-        # lattice
-        for i in range(-3,4):
-            pygame.draw.line(surf, COL_BROWN,
-                (x-self.radius+8, y+i*8), (x+self.radius-8, y+i*8), 2)
-            pygame.draw.line(surf, COL_BROWN,
-                (x+i*8, y-self.radius+8), (x+i*8, y+self.radius-8), 2)
-        pygame.draw.circle(surf, COL_WHITE, (x-10, y-6), 4)
-        pygame.draw.circle(surf, COL_WHITE, (x+10, y-6), 4)
-        pygame.draw.circle(surf, COL_DARK, (x-10, y-6), 2)
-        pygame.draw.circle(surf, COL_DARK, (x+10, y-6), 2)
+        img = _load_empadao_img()
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
         self._draw_hp(surf, x, y)
  
  
@@ -1326,16 +1340,36 @@ class SpoiledHotdog(Enemy):
         self._draw_hp(surf, x, y)
  
  
+_LINGUICA_IMG = None
+
+def _load_linguica_img():
+    global _LINGUICA_IMG
+    if _LINGUICA_IMG is not None:
+        return _LINGUICA_IMG
+    base = os.path.dirname(os.path.abspath(__file__))
+    raw = pygame.image.load(os.path.join(base, "linguica_v1.png")).convert_alpha()
+    _LINGUICA_IMG = pygame.transform.scale(raw, (55, 55))
+    return _LINGUICA_IMG
+
+
 class MaggotSausage(Enemy):
     def __init__(self, x, y):
         super().__init__(x, y, hp=28, speed=160, dmg=10,
                          radius=12, color=COL_MOLD, name="Linguiça Larvada", xp=2)
+        self.facing = -1  # -1 = esquerda (padrão da imagem), 1 = direita
+
+    def ai(self, dt, game):
+        dx = game.player.x - self.x
+        if dx != 0:
+            self.facing = 1 if dx > 0 else -1
+        super().ai(dt, game)
+
     def draw(self, surf, cam):
         x=int(self.x-cam[0]); y=int(self.y-cam[1])
-        pygame.draw.ellipse(surf, COL_MOLD, (x-12, y-8, 24, 16))
-        pygame.draw.ellipse(surf, (70,90,40), (x-12, y-8, 24, 16), 2)
-        pygame.draw.circle(surf, COL_WHITE, (x-4, y-2), 2)
-        pygame.draw.circle(surf, COL_WHITE, (x+4, y-2), 2)
+        img = _load_linguica_img()
+        if self.facing == 1:
+            img = pygame.transform.flip(img, True, False)
+        surf.blit(img, (x - img.get_width()//2, y - img.get_height()//2))
  
  
 # ============================================================
@@ -1590,21 +1624,11 @@ class Game:
         dmg_scale = min(3.0, 1.0 + minute*0.10)
         spd_scale = min(1.6, 1.0 + minute*0.025)
         r = random.random()
-        # Base trio always available: 60% pão de queijo, 25% coca, 15% redbull
-        if r < 0.60:      base = CheeseBreadBite(x, y, scale)
-        elif r < 0.85:    base = CocaColaFizzer(x, y, scale)
-        else:             base = RedBullCharger(x, y, scale)
-
-        r2 = random.random()
-        if minute < 5:
-            e = base
-        elif minute < 10:
-            if r2 < 0.75: e = base
-            else:         e = ChickenCroquette(x, y, scale)
-        else:
-            if r2 < 0.55: e = base
-            elif r2 < 0.80: e = ChickenCroquette(x, y, scale)
-            else:           e = MaggotSausage(x, y)
+        if r < 0.40:      e = CheeseBreadBite(x, y, scale)
+        elif r < 0.62:    e = CocaColaFizzer(x, y, scale)
+        elif r < 0.75:    e = RedBullCharger(x, y, scale)
+        elif r < 0.90:    e = ChickenCroquette(x, y, scale)
+        else:             e = MaggotSausage(x, y)
         e.dmg = int(e.dmg * dmg_scale)
         e.speed = e.speed * spd_scale
         self.enemies.append(e)
